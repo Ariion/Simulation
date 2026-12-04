@@ -25,7 +25,12 @@ jobs:
       - name: Le site est-il activé ?
         id: site
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1 && echo "ouvert=oui" >> "$GITHUB_OUTPUT" || echo "Pages pas encore activé : le monde vit, la page n'est pas publiée."
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1; then
+            echo "ouvert=oui" >> "$GITHUB_OUTPUT"
+          else
+            echo "Pages pas encore activé, le monde vit mais la page n'est pas publiée."
+          fi
       - name: Préparer la page
         if: steps.site.outputs.ouvert == 'oui'
         run: mkdir _site && cp index.html *.js *.json *.wasm *.jpg *.webp _site/ && rm _site/package*.json
