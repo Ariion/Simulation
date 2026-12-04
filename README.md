@@ -2,6 +2,11 @@
 
 Des premiers humains, il y a 400 000 ans. Une journée chez eux dure 12 minutes chez nous. Personne n'intervient.
 
+## L'Histoire du jour
+Un second bouton, un autre monde : une histoire de l'humanité qui se joue sur 24 heures (heure de Paris) et recommence à minuit. Tribus, guerres, villes, catastrophes, parfois l'espace, parfois une fin brutale. La date sert de graine : tout le monde voit la même journée, rien n'est enregistré. Adresse directe : ajouter `#histoire`.
+- `histoire_moteur.js` les règles, `histoire.js` l'écran, `terre_grille.js` la Terre en 180 x 90 cases (produite par `atelier/scripts/grille.py`)
+- changer une règle dans le moteur réécrit aussi la journée en cours et la veille
+
 ## Mise en ligne
 1. Le site gratuit demande un dépôt public : Settings > General > Danger Zone > Change visibility (inutile avec GitHub Pro).
 2. Settings > Pages > Source : « GitHub Actions ».

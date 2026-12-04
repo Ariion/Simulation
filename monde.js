@@ -229,6 +229,7 @@ const horloge = new THREE.Clock();
 function image() {
   requestAnimationFrame(image); const dt = Math.min(horloge.getDelta(), .1);
   if (window.fige) return;
+  if (etat === "histoire") { ecran.image(dt); if (monde) tourner(dt); return; }
   if (rattrape && images++ % 30) return;                                    // pendant le calcul, on dessine à peine
   images++; mesure += dt; if (mesure > .5) { ips = Math.round(images / mesure); images = 0; mesure = 0; }
   if (etat === "menu" || etat === "plongee") {
@@ -240,7 +241,18 @@ function image() {
   if (etat === "descente") descendre(dt);
   vivre(dt); rendu.render(scene, cam);
 }
-addEventListener("resize", () => { rendu.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); espace.taille(innerWidth, innerHeight); });
+addEventListener("resize", () => { if (ecran) ecran.taille(); rendu.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); espace.taille(innerWidth, innerHeight); });
+/* ---------- l'Histoire du jour : un autre écran, un autre monde ---------- */
+let ecran = null;
+async function histoire() {
+  if (etat !== "menu" || (!ecran && $("histoire-go").disabled)) return;
+  $("histoire-go").disabled = true;
+  try { if (!ecran) { const { Ecran } = await import("./histoire.js"); ecran = new Ecran(rendu, () => { etat = "menu"; $("menu").hidden = false; if (monde) direMenu(); }); } }
+  finally { $("histoire-go").disabled = false; }
+  etat = "histoire"; $("menu").hidden = true; ecran.ouvrir();
+}
+$("histoire-go").onclick = histoire; if (location.hash === "#histoire") histoire();
+window.ecran = () => ecran;
 /* pour les essais : avancer le temps sans attendre l'écran */
 window.essai = (n, dt = .05, vite = 1) => { for (let i = 0; i < n; i++) { if (etat === "menu" || etat === "plongee") { const p = espace.avancer(dt); if (etat === "plongee" && p >= 1) arriver(); continue; } if (etat === "descente") descendre(dt); vivre(dt, vite); } rendu.render(etat === "menu" || etat === "plongee" ? espace.scene : scene, etat === "menu" || etat === "plongee" ? espace.cam : cam); };
 window.sauter = s => { avance ??= monde.peuple.borne; vitesse = 8; monde.peuple.avancer(s); };

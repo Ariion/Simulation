@@ -66,11 +66,13 @@ button:focus-visible{outline:2px solid #ffd49a;outline-offset:2px}
  #technique{font-size:10px}
 }
 @media(max-width:700px){#go{letter-spacing:.08em;padding:18px 28px;font-size:14px;white-space:nowrap}#apercu{top:auto;bottom:300px}#retrouve{top:30%}}
+#histoire-go{pointer-events:auto;margin-top:14px;padding:12px 26px;letter-spacing:.12em;text-transform:uppercase;font-size:13px;border-color:#7ea8e888}#histoire-go:hover{background:#7ea8e8;color:#07101f}
+.petit{margin:-6px 0 0;font-size:11px;opacity:.6}
 </style></head><body>
 <div id="etiquettes"></div>
 <div id="menu">
   <header><h1>LE MONDE</h1><p class="date">Il y a 400 000 ans</p></header>
-  <div class="bas"><button id="go" disabled>Préparation…</button><p class="mot">Tu n'interviens pas. Tu regardes.</p><p id="etat"></p></div>
+  <div class="bas"><button id="go" disabled>Préparation…</button><p class="mot">Tu n'interviens pas. Tu regardes.</p><p id="etat"></p><button id="histoire-go">L'Histoire du jour</button><p class="petit">Des centaines de milliers d'années en 24 heures. Nouvelle à minuit.</p></div>
 </div>
 <div id="jeu" hidden>
   <div id="temps" class="bloc"><strong id="date">Jour 1</strong><small id="ciel"></small>
