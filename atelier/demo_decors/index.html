@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Le monde, décors vivants</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#12100f;color:#efe6d6;font:14px/1.35 Georgia,serif}
+canvas{display:block;touch-action:none}
+header{position:fixed;left:8px;top:8px;max-width:calc(100% - 28px);padding:4px 12px 5px;border-radius:12px;background:#12100fa8;pointer-events:none}
+h1{margin:0;font-size:19px;font-weight:400}p{margin:2px 0;opacity:.85;font-size:12px}
+nav{z-index:3;position:fixed;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;padding:0 6px}
+nav div{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+button{background:#1c1714cc;color:inherit;border:1px solid #77644e;border-radius:18px;padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}
+button[aria-pressed=true]{background:#8a6a45}
+[hidden]{display:none!important}
+#aide{position:fixed;left:8px;top:68px;max-width:min(340px,75vw);padding:7px 12px;border-radius:12px;background:#12100fd0;font-size:13px;pointer-events:none}
+#aide:empty{display:none}
+@media(max-width:700px){#aide{top:86px}}
+@media(max-width:700px){nav:not(.ouvert) #paysage,nav:not(.ouvert) #saison,nav:not(.ouvert) #heure,nav:not(.ouvert) #outil,nav:not(.ouvert) #betes{display:none}}
+@media(min-width:701px){#plus{display:none}}
+@media(max-width:700px){#demos{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;max-width:100%;scrollbar-width:none}#demos button{flex:none}}
+#carnet{z-index:2;position:fixed;right:8px;top:8px;width:210px;padding:8px 12px;border-radius:12px;background:#12100fd8;font-size:12px;pointer-events:none}#carnet strong{display:block;font-weight:400;margin-bottom:5px}#carnet .l{margin:4px 0}#carnet span{display:block;opacity:.8}#carnet i{display:block;height:7px;border-radius:4px;background:#ffffff22;overflow:hidden}#carnet b{display:block;height:100%;background:#d3a468}#carnet small{display:block;opacity:.85;margin-top:3px}
+@media(max-width:700px){#carnet{top:auto;bottom:190px;left:8px;right:8px;width:auto}}
+.nom{position:fixed;transform:translate(-50%,0);font-size:12px;pointer-events:none;white-space:nowrap;padding:0 7px;border-radius:9px;background:#12100f99}
+.nom:empty{display:none}
+</style></head><body>
+<header><h1>Le monde</h1><p id="info">Chargement…</p></header>
+<aside id="aide"></aside>
+<div id="carnet" hidden></div>
+<nav>
+ <div id="mode"><button data-v="vallee" aria-pressed="true">Vallée</button><button data-v="grotte">Grotte</button><button data-v="variantes">Variantes</button><button data-v="gens">Les familles</button></div>
+ <div id="paysage" class="v"><button data-v="ruisseau">Ruisseau</button><button data-v="riviere" aria-pressed="true">Rivière</button><button data-v="fleuve">Fleuve</button><button data-v="lacs">Lacs</button><button data-v="marais">Marais</button></div>
+ <div id="saison"><button data-v="printemps">Printemps</button><button data-v="ete" aria-pressed="true">Été</button><button data-v="automne">Automne</button><button data-v="hiver">Hiver</button></div>
+ <div id="heure"><button data-v="reel">Heure du monde</button><button data-v="7">Aube</button><button data-v="13" aria-pressed="true">Midi</button><button data-v="19">Soir</button><button data-v="1">Nuit</button></div>
+ <div id="suivre" class="v"><button data-v="libre" aria-pressed="true">Vue libre</button><button data-v="homme">Homme</button><button data-v="femme">Femme</button><button data-v="enfant">Enfant</button></div>
+ <div id="coupe" class="g" hidden><button data-v="dedans" aria-pressed="true">Dedans</button><button data-v="coupe">En coupe</button></div>
+ <div id="betes" class="v"><button data-v="cheval">Chevaux</button><button data-v="cerf">Cerfs</button><button data-v="elephant">Éléphants</button></div>
+ <div class="v" id="demos"><button id="apprendre">Voir apprendre</button><button id="chasse">Voir la chasse</button><button id="haler">Voir tirer la bête</button><button id="traineau">Plus tard : le traîneau</button><button id="peche">Voir la pêche</button><button id="viande">Voir la découpe</button><button id="silex">Voir le silex et le bois</button><button id="allumer">Voir le feu</button><button id="peau">Voir la première peau</button><button id="chantier">Voir un chantier</button><button id="vite" hidden aria-pressed="false">Accélérer ×3</button><button id="pluie" aria-pressed="false">Pluie</button></div>
+ <div id="outil"><button data-v="regarder" aria-pressed="true">Regarder</button><button data-v="creuser">Creuser</button><button data-v="entasser" class="x">Entasser</button><button data-v="verser" class="x">Verser de l'eau</button><button data-v="lacher" class="x">Lâcher un objet</button></div>
+ <div><button id="neuf">Nouvelle graine</button><button id="plus" aria-pressed="false">Réglages</button></div>
+</nav>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { Bibliotheque, vallee, vent, hasard, PAYSAGES } from "./moteur.js";
+import { Sol } from "./sol.js";
+import { creerGrotte, sceneGrotte } from "./grotte.js";
+import { Foyer } from "./feu.js";
+import { Faune, ESPECES } from "./faune.js";
+import { temperature, equiper, oublier, sentir, frisson, PremierePeau } from "./froid.js";
+import { Obstacles, Objets } from "./objets.js";
+import { Traces } from "./traces.js";
+import { Pieces, Decoupe } from "./decoupe.js";
+import { naitre, incarner, decrire } from "./individus.js";
+import { Atelier3D, Poissons, Corbeaux, Chasse, Peche, Silex, Apprendre } from "./vie.js";
+import { Halee } from "./haler.js";
+import { clone as copier } from "three/addons/utils/SkeletonUtils.js";
+
+const mobile = matchMedia("(pointer:coarse)").matches;
+const rendu = new THREE.WebGLRenderer({ antialias: true });
+rendu.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2)); rendu.setSize(innerWidth, innerHeight);
+rendu.shadowMap.enabled = true; rendu.shadowMap.type = THREE.PCFSoftShadowMap; rendu.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(rendu.domElement);
+const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0, 45, 150);
+const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .1, 600);
+const ctl = new OrbitControls(cam, rendu.domElement); ctl.enableDamping = true; ctl.maxPolarAngle = 1.52; ctl.minDistance = 2; ctl.maxDistance = 95;
+addEventListener("resize", () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); rendu.setSize(innerWidth, innerHeight); });
+
+const ciel = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { haut: { value: new THREE.Color() }, bas: { value: new THREE.Color() }, nuit: { value: 0 } },
+  vertexShader: "varying vec3 v; void main(){v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+  fragmentShader: `uniform vec3 haut,bas; uniform float nuit; varying vec3 v;
+    float h(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
+    void main(){vec3 d=normalize(v); vec3 c=mix(bas,haut,pow(max(d.y,0.),.6)); c+=nuit*step(.9983,h(floor(d*260.)))*step(0.,d.y)*.8; gl_FragColor=vec4(c,1.);
+    #include <colorspace_fragment>
+    }` }));
+scene.add(ciel);
+const soleil = new THREE.DirectionalLight(); soleil.castShadow = true; soleil.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+Object.assign(soleil.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 220 }); soleil.shadow.bias = -.0006; soleil.shadow.normalBias = .04;
+const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x5a4a33, 1); scene.add(soleil, soleil.target, hemi);
+
+const TEINTES = [[0,"#070b18","#111a2c"],[5,"#111a35","#3a3550"],[7,"#5c7fb5","#f0b98a"],[10,"#5f94d6","#c4d8e8"],[16,"#5a8ccc","#cfd9dc"],[19,"#4a5a96","#f09a62"],[21,"#141c3a","#4a3550"],[24,"#070b18","#111a2c"]];
+function eclairer(h) {
+  let i = 0; while (TEINTES[i + 1][0] < h) i++;
+  const [a, b] = [TEINTES[i], TEINTES[i + 1]], t = (h - a[0]) / (b[0] - a[0] || 1);
+  const haut = new THREE.Color(a[1]).lerp(new THREE.Color(b[1]), t), bas = new THREE.Color(a[2]).lerp(new THREE.Color(b[2]), t);
+  ciel.material.uniforms.haut.value.copy(haut); ciel.material.uniforms.bas.value.copy(bas);
+  scene.fog.color.copy(bas);
+  const ang = (h - 6) / 14 * Math.PI, el = Math.sin(ang), jour = THREE.MathUtils.smoothstep(el, -.08, .3);
+  ciel.material.uniforms.nuit.value = 1 - jour;
+  const dir = el > -.05 ? new THREE.Vector3(Math.cos(ang), Math.max(el, .12), -.45) : new THREE.Vector3(.4, .8, -.45);
+  soleil.userData.dir = dir.normalize();
+  if (el > -.05) { soleil.color.set("#ff9a55").lerp(new THREE.Color("#fff1dc"), THREE.MathUtils.smoothstep(el, 0, .55)); soleil.intensity = .25 + 2.9 * jour; }
+  else { soleil.color.set("#8fa8e8"); soleil.intensity = .85; }
+  hemi.intensity = 1.25 + .25 * jour; hemi.color.set("#7088c8").lerp(new THREE.Color("#cfe0ff"), jour);
+}
+
+const chargeur = new GLTFLoader(); chargeur.setMeshoptDecoder(MeshoptDecoder);
+const [decors, ancres, ...corps] = await Promise.all([chargeur.loadAsync("decors.wasm"), fetch("ancres.json").then(r => r.json()),
+  ...["homme", "femme", "enfant"].map(n => chargeur.loadAsync(n + "_jeu.wasm"))]);
+const bib = new Bibliotheque(decors.scene, ancres);
+const peauModele = await chargeur.loadAsync("peau.wasm");
+const pieces = new Pieces(await chargeur.loadAsync("decoupe.wasm"));
+const atelier = new Atelier3D(await chargeur.loadAsync("vie.wasm"));
+const modeles = Object.fromEntries(await Promise.all(Object.keys(ESPECES).map(async n => [n, await chargeur.loadAsync(n + ".wasm")])));
+const bandeaux = Object.keys(ESPECES).map(() => { const e = document.createElement("div"); e.className = "nom"; document.body.append(e); return e; });
+
+/* Démonstration : horaires fixes. Le vrai cerveau reste à écrire. */
+const GENS = ["homme", "femme", "enfant"].map((nom, i) => {
+  const g = corps[i], o = g.scene; o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
+  const mix = new THREE.AnimationMixer(o), act = {}; g.animations.forEach(a => act[a.name] = mix.clipAction(a));
+  const etiquette = document.createElement("div"); etiquette.className = "nom"; document.body.append(etiquette);
+  return { nom, o, mix, act, courant: null, etiquette, vitesse: nom === "enfant" ? .85 : 1.2, cible: new THREE.Vector3() };
+});
+equiper(GENS);
+function jouer(p, n) { if (p.courant === n) return; const a = p.act[n]; a.reset().play(); if (p.courant) a.crossFadeFrom(p.act[p.courant], .5, false); p.courant = n; }
+const TEXTES = { Marche: "marche", Attente: "observe", Manger: "mange", Boire: "boit", Cueillette: "cueille", Dormir: "dort", Creuser: "creuse", Feu: "fait du feu", Grelotter: "grelotte", Racler: "racle", Harpon: "pêche à l'épieu", Attraper: "guette le poisson", Tailler: "taille le silex", Tirer: "tire de toutes ses forces", Haler: "hale la bête", Forcer: "force, c'est coincé", Pousser: "pousse", Souffler: "reprend son souffle", Decouper: "découpe", Percuter: "casse à la pierre", Ramasser: "se baisse", Porter: "porte", PorterEpaule: "porte sur l'épaule", Affut: "est à l'affût", Lancer: "lance l'épieu" };
+
+let graine = 4127, saison = "ete", mode = "vallee", heure = "13", suivi = "libre", monde = null, V = null, lieux = null, S = null, G = null, SG = null, paysage = "riviere", outil = "regarder", pluie = false, chantier = null, plantes = null, stock = 0, foyer = null, essaiFeu = null, faune = null, scenePeau = null, boucherie = null, poissons = null, corbeaux = null, familles = [], obst = null, objets = null, neiges = null, rythme = 1, suivreScene = true;
+const proche = (nom, x, z) => V.liste.filter(o => o.nom === nom).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+function preparerLieux() {
+  const c = V.camp, bord = (x) => ({ x, z: V.riviere(x) + V.largeur + 1.3 });
+  const b = proche("buisson", c.x, c.z), nz = proche("noisetier", c.x, c.z);
+  const devant = (o, d) => { const a = Math.atan2(c.x - o.x, c.z - o.z); return { x: o.x + Math.sin(a) * d, z: o.z + Math.cos(a) * d, vers: o }; };
+  const nuit = (dx, dz, rot) => ({ x: c.x + dx, z: c.z + dz, rot });
+  const eau = (x) => ({ ...bord(x), vers: { x, z: V.riviere(x) } });
+  lieux = {
+    homme:  [[0, nuit(1.5, -.1, .25), "Dormir"], [6, { x: c.x + 2.4, z: c.z - 3.4, rot: 3.1 }, "Attente"], [7.5, eau(c.x + 5), "Boire"], [9, { x: c.x + 14, z: c.z - 6 }, "Affut"], [12, { x: c.x + 1.8, z: c.z - 3.8, rot: -.8 }, "Manger"], [14, { x: c.x - 12, z: c.z - 7, rot: 3.5 }, "Lancer"], [17, { x: c.x + 2.4, z: c.z - 3.1, vers: { x: c.x + .45, z: c.z - 3.45 } }, "Tailler"], [18.5, { x: c.x + 1.6, z: c.z - 3.6, rot: -.8 }, "Manger"], [21, nuit(1.5, -.1, .25), "Dormir"]],
+    femme:  [[0, nuit(-1.2, -.2, -.2), "Dormir"], [6.2, eau(c.x - 3), "Boire"], [8, devant(b, 1), "Cueillette"], [12, { x: c.x - .8, z: c.z - 4.2, rot: .8 }, "Manger"], [13, { x: c.x - 6, z: V.riviere(c.x - 6) + V.largeur + .35, vers: { x: c.x - 6, z: V.riviere(c.x - 6) } }, "Attraper"], [15, devant(nz, 1.5), "Cueillette"], [18, { x: c.x - 1, z: c.z - 4, rot: .8 }, "Manger"], [20.5, nuit(-1.2, -.2, -.2), "Dormir"]],
+    enfant: [[0, nuit(-.1, .55, .1), "Dormir"], [7, { x: c.x + .3, z: c.z - 4.7, rot: 0 }, "Manger"], [9, devant(b, 1.9), "Cueillette"], [12, { x: c.x + .3, z: c.z - 4.7, rot: 0 }, "Manger"], [14.5, eau(c.x - 1), "Boire"], [16, { x: c.x + 4, z: c.z - 5, rot: -1.2 }, "Attente"], [19.5, nuit(-.1, .55, .1), "Dormir"]],
+  };
+}
+const horaire = (nom, h) => lieux[nom].filter(e => e[0] <= h).pop();
+function etiqueter(p) {
+  const pos = p.o.position; vec.copy(pos); vec.y -= .12; vec.project(cam); const loin = cam.position.distanceTo(pos);
+  p.etiquette.textContent = vec.z < 1 && loin < 34 && !(mode === "grotte" && loin > 12) ? `${p.nom === "femme" ? "La femme" : p.nom === "homme" ? "L'homme" : "L'enfant"} ${TEXTES[p.courant]}` : "";
+  p.etiquette.style.left = (vec.x + 1) * innerWidth / 2 + "px"; p.etiquette.style.top = (1 - vec.y) * innerHeight / 2 + (p.nom === "enfant" ? 18 : p.nom === "femme" ? -1 : 0) + "px";
+}
+function entretenir(h) { if (!foyer || pluie) return; if (h >= 21 || h < 6) { foyer.allume(.27); foyer.humidite = 0; } else if (h >= 18) { foyer.allume(1); foyer.humidite = 0; } else foyer.eteindre(); }
+function placer(h) { entretenir(h); for (const p of GENS) { const [, l] = horaire(p.nom, h); p.o.position.set(l.x, S.hauteur(l.x, l.z), l.z); p.courant && p.act[p.courant].stop(); p.courant = null; } }
+
+function galerie() {
+  const noms = ["chene", "pin", "bouleau", "noisetier", "buisson", "rocher_rond", "rocher_dalle", "rocher_bloc", "tronc_couche", "arbre_mort", "fougere", "roseau", "silex"];
+  const pas = [7, 6, 5.5, 4, 2.6, 3, 3.6, 3, 5, 4, 2, 1.6, 1.8], liste = []; let z = 0;
+  noms.forEach((n, j) => { z -= pas[j] * .55 + (j ? pas[j - 1] * .45 : 0); const dx = Math.max(pas[j] * .85, 2.2);
+    for (let i = 0; i < 6; i++) liste.push({ nom: n, x: (i - 2.5) * dx, y: 0, z, rot: 0, ech: 1, graine: graine + i * 13 + j, unique: (graine % 1000) * 10 + i + 1 }); });
+  const g = new THREE.Group(), sol = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: saison === "hiver" ? 0xcfd6df : 0x56602c }));
+  sol.receiveShadow = true; g.add(sol, bib.planter(liste, saison)); return g;
+}
+function vider() {
+  if (!monde) return; scene.remove(monde);
+  monde.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.isSkinnedMesh) o.skeleton.dispose(); else if (o.isMesh) o.geometry.dispose(); if (o.isLight && o.shadow?.map) o.shadow.map.dispose(); });
+}
+function construire(recadrer) {
+  vider(); peupler(); panneau(); faune = poissons = corbeaux = null; familles = []; scenePeau = null; boucherie = null; boutonVite(); chantier = null; essaiFeu = null; foyer = null; faune = null; bandeaux.forEach(e => e.textContent = ""); stock = 0; const dehors = mode !== "grotte";
+  soleil.visible = hemi.visible = ciel.visible = dehors;
+  GENS.forEach(p => { scene.remove(p.o); p.etiquette.textContent = ""; p.courant && p.act[p.courant].stop(); p.courant = null; });
+  ctl.minDistance = 2; ctl.maxDistance = 95; ctl.maxPolarAngle = 1.52; cam.fov = 45; cam.updateProjectionMatrix();
+  if (mode === "vallee") {
+    V = vallee(graine, mobile ? .6 : 1, paysage); S = new Sol(V, saison, mobile ? 176 : 224); S.pluie = pluie && saison !== "hiver" ? .0016 : 0;
+    for (let i = 0; i < 90; i++) S.pas(.033);
+    plantes = bib.planter(V.liste, saison); monde = new THREE.Group(); monde.add(S.objet, plantes); preparerLieux();
+    foyer = new Foyer(!mobile); const fx = V.camp.x + .45, fz = V.camp.z - 3.45; foyer.objet.position.set(fx, S.hauteur(fx, fz), fz); monde.add(foyer.objet);
+    GENS.forEach(p => scene.add(p.o)); S.dessiner(true); faune = new Faune(modeles, V, S, mobile); monde.add(faune.objet);
+    GENS.forEach(p => p.discret = false); poissons = new Poissons(V, S, atelier, mobile ? 14 : 24); corbeaux = new Corbeaux(V, S, atelier, mobile ? 5 : 8); monde.add(poissons.groupe, corbeaux.groupe);
+    obst = new Obstacles(V, S, bib); objets = new Objets(S, obst); neiges = new Traces(); monde.add(objets.groupe, neiges.groupe); GENS.forEach(p => { p.route = null; p.sansPousser = false; p.trace = {}; Object.values(p.act).forEach(a => a.timeScale = 1); });
+    if (recadrer) { const l = V.largeur; ctl.target.set(V.camp.x - 3, V.camp.y + .5, V.camp.z - 6 - l * .3); cam.position.set(V.camp.x + 13, V.camp.y + 9 + l * .4, V.camp.z - 24 - l); }
+    if (recadrer && innerWidth < innerHeight) { ctl.target.set(V.camp.x, V.camp.y + .5, V.camp.z - 3); cam.position.set(V.camp.x + 9, V.camp.y + 10, V.camp.z - 22); cam.fov = 58; cam.updateProjectionMatrix(); }
+    placer(heureCourante());
+  } else if (mode === "grotte") {
+    G = creerGrotte(graine); SG = sceneGrotte(G, bib, mobile); monde = SG.groupe;
+    const f = SG.foyer; GENS.forEach((p, i) => { scene.add(p.o); const a = [2.2, 3.9, 5.3][i], x = f.x + Math.cos(a) * 1.55, z = f.z + Math.sin(a) * 1.55; p.o.position.set(x, G.sol(x, z) + .02, z); p.o.rotation.y = Math.atan2(f.x - x, f.z - z); });
+    vueGrotte(document.querySelector("#coupe [aria-pressed=true]")?.dataset.v || "dedans");
+  } else if (mode === "gens") {
+    monde = lesFamilles();
+    if (recadrer) { const k = innerWidth < innerHeight ? 1.55 : 1; ctl.target.set(0, .7, -.4); cam.position.set(0, 2.5 * k, 6.5 * k); }
+  } else {
+    monde = galerie();
+    if (recadrer) { ctl.target.set(0, 1, -18); cam.position.set(0, 17, 17); }
+  }
+  if (mode !== "grotte") { scene.fog.near = 45; scene.fog.far = 150; }
+  scene.add(monde);
+}
+/* ----- les individus ----- */
+function peupler() {
+  const r = hasard(graine * 13 + 5), h = naitre(r, "homme"), f = naitre(r, "femme"), e = naitre(r, "enfant", [h, f]);
+  [h, f, e].forEach((g, i) => incarner(GENS[i], g));
+}
+function lesFamilles() {
+  const g = new THREE.Group(), r = hasard(graine * 31 + 1);
+  const sol = new THREE.Mesh(new THREE.CircleGeometry(16, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8c7b62, roughness: 1 })); sol.receiveShadow = true; g.add(sol);
+  const places = mobile ? [[0, 1.4], [0, -1.4], [0, -4.2]] : [[-1.55, .9], [1.65, .9], [-3.1, -1.7], [0, -1.7], [3.1, -1.7]];
+  places.forEach(([x, z], n) => {
+    const pere = naitre(r, "homme"), mere = naitre(r, "femme"), enfants = [naitre(r, "enfant", [pere, mere]), naitre(r, "enfant", [pere, mere])];
+    const qui = [[pere, 0, -1.05, 0], [mere, 1, -.25, 0], [enfants[0], 2, .5, .2], [enfants[1], 2, 1.15, .35]];
+    for (const [genes, i, dx, dz] of qui) {
+      const o = copier(corps[i].scene); o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; m.visible = m.name !== "Cape"; } });
+      const p = { o, genes }; incarner(p, genes); o.position.set(x + dx, 0, z + dz); o.rotation.set(0, (r() - .5) * .5, 0);
+      const mix = new THREE.AnimationMixer(o); mix.clipAction(corps[i].animations.find(a => a.name === "Attente")).play(); mix.update(r() * 5); p.mix = mix;
+      o.userData.fiche = `Famille ${n + 1} · ${genes.genre === "enfant" ? "enfant" : genes.genre} · ${decrire(genes)}`; familles.push(p); g.add(o);
+    }
+  });
+  dire("Chaque enfant tient de ses deux parents. Touche quelqu'un pour voir ses traits. « Nouvelle graine » fait naître d'autres familles.");
+  return g;
+}
+function designer(e) {
+  rayon.setFromCamera({ x: e.clientX / innerWidth * 2 - 1, y: -e.clientY / innerHeight * 2 + 1 }, cam);
+  let mieux = null, d = .45; for (const p of familles) { const c = p.o.position.clone(); c.y = p.genes.genre === "enfant" ? .5 : .85; for (let k = -1; k <= 1; k++) { const q = c.clone(); q.y += k * c.y * .55; const dd = rayon.ray.distanceToPoint(q); if (dd < d) { d = dd; mieux = p; } } }
+  if (mieux) dire(mieux.o.userData.fiche);
+}
+function vueGrotte(v) {
+  const f = SG.foyer;
+  if (v === "dedans") { cam.fov = 66; ctl.target.set(f.x - .3, f.y + .7, f.z - .6); cam.position.set(f.x + .9, f.y + 2.1, f.z + 4.3); ctl.minDistance = 1.5; ctl.maxDistance = 6.5; ctl.maxPolarAngle = 1.75; scene.fog.near = 14; scene.fog.far = 55; }
+  else { cam.fov = 45; ctl.target.set(0, 0, -15); cam.position.set(22, 30, 6); ctl.minDistance = 12; ctl.maxDistance = 70; ctl.maxPolarAngle = 1.2; scene.fog.near = 60; scene.fog.far = 130; }
+  cam.updateProjectionMatrix(); SG.amb.intensity = v === "dedans" ? .6 : 2.2;
+}
+/* herbes et roseaux disparaissent là où le sol est retourné */
+const mi = new THREE.Matrix4(), pi = new THREE.Vector3();
+function arracher(x, z, R) {
+  plantes.children.forEach(im => { let touche = false; if (im.geometry.boundingSphere?.radius > 1.2) return;
+    for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, mi); pi.setFromMatrixPosition(mi);
+      if ((pi.x - x) ** 2 + (pi.z - z) ** 2 < R * R && pi.y - S.hauteur(pi.x, pi.z) < .6) { mi.makeScale(0, 0, 0).setPosition(pi.x, -50, pi.z); im.setMatrixAt(i, mi); touche = true; } }
+    if (touche) im.instanceMatrix.needsUpdate = true; });
+}
+/* ----- chantier de démonstration : amener l'eau jusqu'à la cuvette, au bâton ----- */
+function ouvrirChantier() {
+  const c = V.cuvette, z0 = V.riviere(c.x) + V.largeur * .55, z1 = c.z - c.R * .6, points = [];
+  for (let z = z0; z <= z1; z += .55) points.push({ x: c.x + Math.sin((z - z0) * .7) * .35, z });
+  chantier = { points, i: 0, coups: 0, t: 0 };
+  heure = "13"; document.querySelectorAll("#heure button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === "13"));
+  suivi = "libre"; const mz = (z0 + z1) / 2; ctl.target.set(c.x, .2, mz + 1); cam.position.set(c.x + 9, 9, mz - 5);
+  GENS[0].o.position.set(c.x + 1.2, 0, z0 + 1);
+}
+/* ----- démonstration : la première peau ----- */
+function ouvrirPeau() {
+  finBoucherie();
+  const presse = (id, v) => document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+  mode = "vallee"; saison = "hiver"; heure = "13"; suivi = "libre"; presse("mode", mode); presse("saison", saison); presse("heure", heure); presse("suivre", "libre"); presse("betes", ""); menus(); construire(false);
+  scenePeau = new PremierePeau({ GENS, V, S, foyer, cerf: modeles.cerf, peau: peauModele, monde, dire, SkeletonClone: copier }); scenePeau.traces = neiges;
+  const c = scenePeau.centre, y = S.hauteur(c.x, c.z); ctl.target.set(c.x, y + .5, c.z); const k = innerWidth < innerHeight ? 2.6 : 1; cam.position.set(c.x + 4.2 * k, y + 3.6 * k, c.z - 6.4 * k); cam.fov = 45; cam.updateProjectionMatrix();
+}
+/* ----- démonstration : la découpe ----- */
+function boutonVite() { const b = document.getElementById("vite"); if (b) b.hidden = !boucherie; }
+function finBoucherie() { if (boucherie) construire(false); }
+let lecons = 0;
+/* ce que l'enfant a dans la tête, en direct */
+const carnet = document.getElementById("carnet");
+function panneau(m) {
+  if (!m) { carnet.hidden = true; return; }
+  if (m.html) { carnet.hidden = false; if (carnet.dataset.h !== m.html) carnet.innerHTML = carnet.dataset.h = m.html; return; }
+  const barre = (nom, v) => `<div class="l"><span>${nom}</span><i><b style="width:${Math.round(v * 100)}%"></b></i></div>`;
+  const html = `<strong>Dans la tête de l'enfant · jour ${m.jour}</strong>${barre("Image du geste", m.image)}${barre("Adresse de la main", m.main)}<small>vu ${m.vu} fois · ${m.essais} essais · ${m.essais - m.reussis} ratés</small><small>${m.sait ? "Il sait tailler." : m.dernier}</small>`;
+  carnet.hidden = false; if (carnet.innerHTML !== html) carnet.innerHTML = html;
+}
+function recruter(genre) {
+  const i = genre === "homme" ? 0 : 1, o = copier(corps[i].scene); o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; if (m.name === "Cape") m.visible = false; } });
+  const mix = new THREE.AnimationMixer(o), act = {}; corps[i].animations.forEach(a => act[a.name] = mix.clipAction(a));
+  const p = { nom: genre, o, mix, act, courant: null, trace: {}, renfort: true, vitesse: 1.2 }; incarner(p, naitre(hasard(graine * 41 + ++lecons * 7 + i), genre)); monde.add(o); jouer(p, "Attente"); return p;
+}
+function ouvrirScene(Genre, quand, opts = {}) {
+  detour = null;
+  choisirOutil("regarder"); essaiFeu = null; chantier = null; scenePeau = null;
+  const presse = (id, v) => document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+  mode = "vallee"; saison = quand; heure = "13"; suivi = "libre"; pluie = false; document.getElementById("pluie").setAttribute("aria-pressed", false); presse("mode", mode); presse("saison", saison); presse("heure", heure); presse("suivre", "libre"); presse("betes", ""); menus(); construire(false);
+  boucherie = new Genre({ GENS, V, S, foyer, monde, objets, obst, traces: neiges, pieces, atelier, poissons, corbeaux, faune, dire, jouer, panneau, saison, recruter, ...opts, hasard: hasard(graine * 7 + ++lecons) }); suivreScene = true; boutonVite();
+  const k = innerWidth < innerHeight ? 1.6 : 1, f = foyer.objet.position;
+  if (Genre === Halee) { const c = boucherie.point(new THREE.Vector3()), u = boucherie.u, w = boucherie.w; ctl.target.copy(c); cam.position.set(c.x - u.x * 8 * k + w.x * 9 * k, c.y + 8 * k, c.z - u.z * 8 * k + w.z * 9 * k); }
+  else if (Genre === Chasse) { const c = boucherie.point(new THREE.Vector3()), u = boucherie.u, w = boucherie.w; ctl.target.copy(c); cam.position.set(c.x - u.x * 5 * k + w.x * 11 * k, c.y + 5.5 * k, c.z - u.z * 5 * k + w.z * 11 * k); }
+  else if (Genre === Peche) { const p = boucherie.H, y = S.hauteur(p.x, p.z), mx = innerWidth < innerHeight ? (boucherie.F.x - p.x) * .45 : 0; ctl.target.set(p.x - .4 + mx, y + .4, p.z + .3); cam.position.set(p.x + 3.3 * k + mx, y + 3.1 * k, p.z + 3.4 * k); boucherie.fixe = true; }
+  else { const p = Genre === Apprendre ? { x: (boucherie.P.x + boucherie.Q.x) / 2, z: (boucherie.P.z + boucherie.Q.z) / 2 } : boucherie.P, y = S.hauteur(p.x, p.z), a = Math.atan2(f.x - p.x, f.z - p.z) + .75; ctl.target.set(p.x, y + .45, p.z); cam.position.set(p.x + Math.sin(a) * 3 * k, y + 1.8 * k, p.z + Math.cos(a) * 3 * k); }
+  cam.fov = 45; cam.updateProjectionMatrix(); degager(1);
+}
+function ouvrirDecoupe() {
+  const presse = (id, v) => document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+  mode = "vallee"; saison = "hiver"; heure = "13"; suivi = "libre"; pluie = false; document.getElementById("pluie").setAttribute("aria-pressed", false); presse("mode", mode); presse("saison", saison); presse("heure", heure); presse("suivre", "libre"); presse("betes", ""); menus(); construire(false);
+  boucherie = new Decoupe({ GENS, V, S, foyer, monde, objets, obst, traces: neiges, pieces, corbeaux, cerf: modeles.cerf, peau: peauModele, dire, jouer }); suivreScene = true; boutonVite();
+  const c = boucherie.pres(0, 0), y = S.hauteur(c.x, c.z), k = innerWidth < innerHeight ? 1.7 : 1, r = boucherie.cap + 3.75;
+  ctl.target.set(c.x, y + .35, c.z); cam.position.set(c.x + Math.sin(r) * 3.4 * k, y + 2.5 * k, c.z + Math.cos(r) * 3.4 * k); cam.fov = 45; cam.updateProjectionMatrix();
+}
+const regard = new THREE.Vector3();
+function cadrer(dt) { if (!boucherie || boucherie.fixe || !suivreScene || suivi !== "libre") return; boucherie.point(regard).sub(ctl.target); const d = regard.multiplyScalar(Math.min(dt * 1.3, 1)); ctl.target.add(d); cam.position.add(d); if (boucherie.recul) { const r = cam.position.clone().sub(ctl.target), l = r.length(), k = innerWidth < innerHeight ? 2.1 : 1; cam.position.copy(ctl.target).addScaledVector(r, 1 + (boucherie.recul * k / l - 1) * Math.min(dt * 1.5, 1)); } degager(dt); }
+/* si un rocher passe devant, la caméra tourne autour du sujet (ou monte) jusqu'à revoir */
+let detour = null;
+function degager(dt) {
+  if (!obst) return; const t = ctl.target;
+  if (!detour && !obst.voit(cam.position, t)) { const r = cam.position.clone().sub(t); for (const [a, h] of [[.35, 1], [-.35, 1], [.7, 1], [-.7, 1], [0, 1.7], [1.1, 1.2], [-1.1, 1.2], [.5, 2.2], [-.5, 2.2], [1.8, 1.4], [-1.8, 1.4], [3.14, 1.4], [0, 3.5]]) { const q = r.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a); q.y *= h; if (obst.voit(q.clone().add(t), t)) { detour = { a, h: q.y - r.y }; break; } } }
+  if (detour) { const k = Math.min(dt * 2.2, 1), a = detour.a * k, h = detour.h * k, r = cam.position.clone().sub(t).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); r.y += h; cam.position.copy(t).add(r); detour.a -= a; detour.h -= h; if (Math.abs(detour.a) + Math.abs(detour.h) < .03) detour = null; }
+}
+function menerScene(dt) {
+  for (let i = 0; i < rythme; i++) { boucherie.avancer(dt); obst.corps(GENS, new Map(GENS.map(p => [p, p.but]))); for (const p of GENS) { p.o.position.y = S.hauteur(p.o.position.x, p.o.position.z); p.mix.update(dt); neiges.marcher(S, p.trace, p.o, "pied", .48, .1, p.nom === "enfant" ? .66 : 1); } boucherie.apres?.(dt); objets.avancer(dt, GENS); objets.suivre(); }
+  for (const p of GENS) etiqueter(p); cadrer(dt);
+}
+/* ----- démonstration : allumer le feu ----- */
+function ouvrirFeu() {
+  finBoucherie(); scenePeau = null; chantier = null; suivi = "libre"; heure = "19.3"; document.querySelectorAll("#heure button").forEach(b => b.setAttribute("aria-pressed", "false"));
+  const f = foyer.objet.position; placer(19.3); foyer.eteindre(); essaiFeu = { u: 0, tours: 0, pris: false, fini: false, dit: "" };
+  const p = GENS[0]; p.o.position.set(f.x + 1.5, f.y, f.z + .25);
+  ctl.target.set(f.x, f.y + .45, f.z); cam.position.set(f.x + .9, f.y + 1.9, f.z - 4);
+}
+function annoncer(t) { if (essaiFeu.dit !== t) { essaiFeu.dit = t; dire(t); } }
+function menerFeu(p, dt) {
+  const e = essaiFeu, f = foyer.objet.position, ax = f.x + .76, az = f.z + .1, pos = p.o.position, d = Math.hypot(ax - pos.x, az - pos.z);
+  let veut = Math.atan2(f.x - pos.x, f.z - pos.z);
+  if (d > .06 && !e.fini) { const k = Math.min(1.2 * dt / d, 1); veut = Math.atan2(ax - pos.x, az - pos.z); pos.x += (ax - pos.x) * k; pos.z += (az - pos.z) * k; jouer(p, "Marche"); }
+  else if (!e.fini) {
+    jouer(p, "Feu"); const a = p.act.Feu, u = a.time / a.getClip().duration;
+    if (u < e.u - .5) e.tours++;
+    for (let i = 0; i < 6; i++) { const c = .07 + i * .08; if (e.u < c && u >= c) { const o = p.o.rotation.y; foyer.etincelle(new THREE.Vector3(pos.x + Math.sin(o) * .4 - f.x, .22, pos.z + Math.cos(o) * .4 - f.z));
+      if (!e.pris && e.tours >= 1 && i >= 3 && foyer.humidite <= .35) { e.pris = true; foyer.allume(.05); annoncer("Une étincelle a pris dans l'amadou."); } } }
+    if (u > .64 && u < .9) { if (foyer.humidite > .35) annoncer("Tout est mouillé. Les étincelles ne prennent pas."); else if (e.pris) { foyer.reserve = 1; foyer.attiser(dt); } }
+    if (e.pris && foyer.chaleur <= 0) e.pris = false;
+    if (foyer.chaleur > .55) { e.fini = true; annoncer("Le feu est pris. Les autres s'approchent."); }
+    e.u = u;
+  } else jouer(p, "Attente");
+  if (e.fini) { e.depuis = (e.depuis || 0) + dt; if (e.depuis > 2.5) essaiFeu = null; }
+  p.o.rotation.y += Math.atan2(Math.sin(veut - p.o.rotation.y), Math.cos(veut - p.o.rotation.y)) * Math.min(dt * 6, 1);
+}
+function menerChantier(p, dt) {
+  const ch = chantier, pt = ch.points[ch.i], plancher = V.EAU - .48;
+  if (!pt) { const bx = V.cuvette.x + 5.2, bz = V.cuvette.z + .5, q = p.o.position, db = Math.hypot(bx - q.x, bz - q.z);
+    if (db > .15) { const k = Math.min(1.6 * dt / db, 1); p.o.rotation.y = Math.atan2(bx - q.x, bz - q.z); q.x += (bx - q.x) * k; q.z += (bz - q.z) * k; jouer(p, "Marche"); } else { p.o.rotation.y = -Math.PI / 2; jouer(p, "Attente"); } return; }
+  const ax = pt.x + 1.05, az = pt.z + .25, pos = p.o.position, d = Math.hypot(ax - pos.x, az - pos.z);
+  let veut;
+  if (d > .15) { const k = Math.min(1.6 * dt / d, 1); pos.x += (ax - pos.x) * k; pos.z += (az - pos.z) * k; veut = Math.atan2(ax - pos.x, az - pos.z); jouer(p, "Marche"); }
+  else {
+    veut = Math.atan2(pt.x - pos.x, pt.z - pos.z); jouer(p, "Creuser"); ch.t += dt;
+    if (ch.t > .3) { ch.t = 0; ch.coups++;                       // temps accéléré : chaque coup vaut un long travail
+      let vol = 0; for (let n = 0; n < 5; n++) vol += S.creuser(pt.x, pt.z, 1.15, "baton", plancher);
+      arracher(pt.x, pt.z, 1.3); if (vol > .001) S.entasser(pt.x - 2.5, pt.z + (ch.coups % 3 - 1) * .4, 1.1, vol * .8);
+      if (S.hauteur(pt.x, pt.z) < plancher + .1 || vol < .02 || ch.coups > 14) { ch.i++; ch.coups = 0; } }
+  }
+  p.o.rotation.y += Math.atan2(Math.sin(veut - p.o.rotation.y), Math.cos(veut - p.o.rotation.y)) * Math.min(dt * 6, 1);
+}
+/* ----- banc d'essai ----- */
+let lancer = 0;
+const rayon = new THREE.Raycaster(), souris = new THREE.Vector2(); let appui = false, dernier = null;
+function viser(e) {
+  souris.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); rayon.setFromCamera(souris, cam);
+  return rayon.intersectObject(mode === "grotte" ? SG.paroi : S.mesh)[0]?.point;
+}
+rendu.domElement.addEventListener("pointerdown", e => { if (outil === "regarder" || mode === "variantes" || mode === "gens") return; appui = true; dernier = e;
+  if (outil === "lacher") { appui = false; const p = viser(e); if (!p || mode !== "vallee") return; const n = ["os", "percuteur", "cuisse_D", "cotes_G", "bois_G", "epaule_D", "filet_G", "enclume"][lancer++ % 8]; const b = pieces.poser(objets, n, p.x, p.y + 1.6, p.z, Math.random() * 6); b.relancer(new THREE.Vector3(Math.random() - .5, .4, Math.random() - .5)); return; }
+  if (mode === "grotte") { appui = false; const p = viser(e); if (!p) return;
+    if (G.creuser(p.clone().addScaledVector(rayon.ray.direction, .3), .85)) { SG.refaire(); dire("Poche de terre : ça se creuse."); } else dire("Ici c'est de la roche : avec leurs outils, ils ne peuvent pas."); } });
+rendu.domElement.addEventListener("pointermove", e => { if (appui) dernier = e; });
+addEventListener("pointerup", () => appui = false); addEventListener("pointercancel", () => appui = false);
+function outiller() {
+  if (!appui) return; const p = viser(dernier); if (!p) return;
+  if (outil === "creuser") { const m = S.matiere(p.x, p.z), v = S.creuser(p.x, p.z, 1.3, "baton"); if (v) { stock += v; arracher(p.x, p.z, 1.2); dire(`${m} · terre en réserve ${stock.toFixed(1)} m³`); } else dire("Roche : au bâton, impossible."); }
+  if (outil === "entasser") { if (stock < .02) return dire("Rien à entasser : il faut d'abord creuser quelque part."); const v = Math.min(stock, .12); stock -= v; S.entasser(p.x, p.z, 1.2, v); arracher(p.x, p.z, 1); dire(`terre en réserve ${stock.toFixed(1)} m³`); }
+  if (outil === "verser") S.verser(p.x, p.z, 1.4, .06);
+}
+let minuterie = 0; const aide = document.getElementById("aide");
+function dire(t) { aide.textContent = t; clearTimeout(minuterie); minuterie = setTimeout(() => aide.textContent = "", 9000); }
+const heureCourante = () => heure === "reel" ? (Date.now() / 1000 % 720) / 30 : +heure;
+
+function groupe(id, fn) { document.querySelectorAll(`#${id} button`).forEach(b => { if (!b.hasAttribute("aria-pressed")) b.setAttribute("aria-pressed", "false");
+  b.onclick = () => { document.querySelectorAll(`#${id} button`).forEach(o => o.setAttribute("aria-pressed", o === b)); fn(b.dataset.v); }; }); }
+function menus() {
+  document.querySelectorAll("nav .v").forEach(d => d.hidden = mode !== "vallee");
+  document.querySelectorAll("nav .g").forEach(d => d.hidden = mode !== "grotte");
+  document.getElementById("saison").hidden = mode === "grotte";
+  document.getElementById("outil").hidden = mode === "variantes" || mode === "gens";
+  if (mode === "gens") document.getElementById("saison").hidden = true;
+  document.querySelectorAll("#outil .x").forEach(b => b.hidden = mode !== "vallee");
+}
+function choisirOutil(v) { outil = v; ctl.enableRotate = v === "regarder"; document.querySelectorAll("#outil button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+  if (v !== "regarder") dire("Banc d'essai, pour toi. Dans le vrai monde tu ne touches à rien : ce sont eux qui creusent."); }
+groupe("mode", v => { mode = v; suivi = "libre"; choisirOutil("regarder"); aide.textContent = ""; menus(); construire(true); });
+groupe("outil", choisirOutil);
+groupe("betes", v => { finBoucherie(); scenePeau = null; chantier = null; essaiFeu = null; suivi = v; const p = faune.chef(v), d = v === "elephant" ? 15 : 9; ctl.target.copy(p).y += v === "elephant" ? 2 : 1; cam.position.set(p.x + d * .7, p.y + d * .45, p.z - d * .7);
+  document.querySelectorAll("#suivre button").forEach(b => b.setAttribute("aria-pressed", "false")); });
+groupe("coupe", v => vueGrotte(v));
+groupe("paysage", v => { paysage = v; construire(true); });
+document.getElementById("plus").onclick = e => { const o = document.querySelector("nav").classList.toggle("ouvert"); e.target.setAttribute("aria-pressed", o); };
+document.getElementById("pluie").onclick = e => { pluie = !pluie; e.target.setAttribute("aria-pressed", pluie); if (S) S.pluie = pluie && saison !== "hiver" ? .0016 : 0; dire(pluie && saison === "hiver" ? "Il neige. La neige fraîche efface peu à peu les traces." : pluie ? "Il pleut : les creux se remplissent, la terre devient boue." : "La pluie cesse. Les flaques sécheront peu à peu."); };
+document.getElementById("allumer").onclick = () => { choisirOutil("regarder"); ouvrirFeu(); dire("Silex contre pyrite, au-dessus de l'amadou. Essaie aussi sous la pluie."); };
+document.getElementById("peau").onclick = () => { choisirOutil("regarder"); ouvrirPeau(); };
+document.getElementById("viande").onclick = () => { choisirOutil("regarder"); essaiFeu = null; chantier = null; ouvrirDecoupe(); };
+document.getElementById("vite").onclick = e => { rythme = rythme === 1 ? 3 : 1; e.target.setAttribute("aria-pressed", rythme > 1); };
+rendu.domElement.addEventListener("pointerdown", () => suivreScene = false);
+rendu.domElement.addEventListener("pointerdown", e => { if (mode === "gens") designer(e); });
+document.getElementById("chasse").onclick = () => ouvrirScene(Chasse, "hiver");
+document.getElementById("haler").onclick = () => ouvrirScene(Halee, saison);
+document.getElementById("traineau").onclick = () => ouvrirScene(Chasse, "hiver", { avecTraineau: true });
+document.getElementById("peche").onclick = () => ouvrirScene(Peche, "ete");
+document.getElementById("apprendre").onclick = () => ouvrirScene(Apprendre, "ete");
+document.getElementById("silex").onclick = () => ouvrirScene(Silex, "automne");
+document.getElementById("chantier").onclick = () => { finBoucherie(); scenePeau = null; choisirOutil("regarder"); essaiFeu = null; ouvrirChantier(); dire("Démonstration accélérée : il ouvre une rigole de la rivière vers la cuvette sèche. L'eau suit toute seule."); };
+groupe("saison", v => { saison = v; construire(false); });
+groupe("heure", v => { finBoucherie(); heure = v; scenePeau = null; chantier = null; essaiFeu = null; if (mode === "vallee") placer(heureCourante()); });
+groupe("suivre", v => { document.querySelectorAll("#betes button").forEach(b => b.setAttribute("aria-pressed", "false")); suivi = v; if (v !== "libre") { if (mode !== "vallee") document.querySelector('#mode [data-v=vallee]').click(); suivi = v; const p = GENS.find(g => g.nom === v).o.position; ctl.target.copy(p).y += .7; cam.position.set(p.x + 2.5, p.y + 2, p.z - 4.5); } });
+document.getElementById("neuf").onclick = () => { graine = 1 + Math.floor(Math.random() * 99999); bib.cache.forEach((v, k) => (v.geo || v).dispose()); bib.cache.clear(); np = 0; traces.count = 0; oublier(GENS); construire(true); };
+
+menus(); construire(true);
+const gouttes = new THREE.BufferGeometry(), gp = new Float32Array(1400 * 6);
+for (let i = 0; i < 1400; i++) { const x = (Math.random() - .5) * 44, y = Math.random() * 22, z = (Math.random() - .5) * 44; gp.set([x, y, z, x + .05, y + .55, z], i * 6); }
+gouttes.setAttribute("position", new THREE.BufferAttribute(gp, 3));
+const pluieVue = new THREE.LineSegments(gouttes, new THREE.LineBasicMaterial({ color: 0xbfd0e0, transparent: true, opacity: .45 })); pluieVue.frustumCulled = false; scene.add(pluieVue);
+const flocons = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xffffff, size: .09, transparent: true, opacity: .85, depthWrite: false })), fp = new Float32Array(2200 * 3);
+for (let i = 0; i < 2200; i++) fp.set([(Math.random() - .5) * 40, Math.random() * 18, (Math.random() - .5) * 40], i * 3);
+flocons.geometry.setAttribute("position", new THREE.BufferAttribute(fp, 3)); flocons.frustumCulled = false; scene.add(flocons);
+function neiger(dt) { flocons.visible = pluie && mode === "vallee" && saison === "hiver"; if (!flocons.visible) return; const t = performance.now() / 900; for (let i = 0; i < 2200; i++) { let y = fp[i * 3 + 1] - dt * (1.1 + (i % 7) * .12); if (y < 0) y += 18; fp[i * 3 + 1] = y; fp[i * 3] += Math.sin(t + i) * dt * .35; } flocons.geometry.attributes.position.needsUpdate = true; flocons.position.set(ctl.target.x, ctl.target.y - 1.5, ctl.target.z); }
+function averse(dt) { neiger(dt); pluieVue.visible = pluie && mode === "vallee" && saison !== "hiver"; if (!pluieVue.visible) return; for (let i = 1; i < gp.length; i += 6) { let y = gp[i] - dt * 17; if (y < 0) y += 22; gp[i] = y; gp[i + 3] = y + .55; } gouttes.attributes.position.needsUpdate = true; pluieVue.position.set(ctl.target.x, ctl.target.y - 2, ctl.target.z); }
+/* empreintes dans la boue */
+const traces = new THREE.InstancedMesh(new THREE.CircleGeometry(.065, 8).rotateX(-Math.PI / 2).scale(1, 1, 1.9), new THREE.MeshBasicMaterial({ color: 0x120a05, transparent: true, opacity: .55, depthWrite: false }), 260);
+traces.frustumCulled = false; traces.count = 0; scene.add(traces); let np = 0; const mt = new THREE.Matrix4(), qt = new THREE.Quaternion(), un = new THREE.Vector3(1, 1, 1), haut = new THREE.Vector3(0, 1, 0), pt3 = new THREE.Vector3();
+function trace(p, dt) { p.depuis = (p.depuis || 0) + dt * p.vitesse; if (p.depuis < .45) return; p.depuis = 0; p.cote = -(p.cote || 1); const a = p.o.rotation.y, x = p.o.position.x + Math.cos(a) * .11 * p.cote, z = p.o.position.z - Math.sin(a) * .11 * p.cote;
+  qt.setFromAxisAngle(haut, a); mt.compose(pt3.set(x, S.hauteur(x, z) + .03, z), qt, un); traces.setMatrixAt(np % 260, mt); np++; traces.count = Math.min(np, 260); traces.instanceMatrix.needsUpdate = true; }
+function animerFaune(dt) {
+  const menaces = GENS.map(p => ({ x: p.o.position.x, z: p.o.position.z })); if (foyer.chaleur > .3) menaces.push({ x: foyer.objet.position.x, z: foyer.objet.position.z, feu: true });
+  faune.avancer(dt, boucherie?.menaces?.(menaces) ?? menaces); poissons.avancer(dt, GENS); corbeaux.avancer(dt, GENS);
+  faune.troupeaux.forEach((T, i) => { const p = T.betes[0].o.position; vec.copy(p).y += T.nom === "elephant" ? 4.4 : 2.4; const loin = cam.position.distanceTo(p); vec.project(cam);
+    bandeaux[i].textContent = vec.z < 1 && loin < 45 ? T.texte : ""; bandeaux[i].style.left = (vec.x + 1) * innerWidth / 2 + "px"; bandeaux[i].style.top = (1 - vec.y) * innerHeight / 2 + "px"; });
+}
+const but = new THREE.Vector3();
+function suivreBete(p, dt) { but.copy(p).y += suivi === "elephant" ? 2 : 1; const d = but.sub(ctl.target).multiplyScalar(Math.min(dt * 3, 1)); ctl.target.add(d); cam.position.add(d); }
+const horloge = new THREE.Clock(), vec = new THREE.Vector3(), info = document.getElementById("info");
+rendu.setAnimationLoop(() => {
+  const dt = Math.min(horloge.getDelta(), .05), h = heureCourante(); vent.value += dt; eclairer(h);
+  const T = temperature(saison, h, pluie), horlogeFroid = horloge.elapsedTime;
+  if (mode === "vallee") { for (const p of GENS) sentir(p, dt, T, foyer, pluie, !scenePeau); if (scenePeau) { scenePeau.avancer(dt, jouer, horlogeFroid); for (const p of GENS) { p.o.position.y = S.hauteur(p.o.position.x, p.o.position.z); p.mix.update(dt); etiqueter(p); neiges.marcher(S, p.trace, p.o, "pied", .48, .1, p.nom === "enfant" ? .66 : 1); } } }
+  if (mode === "vallee" && boucherie) menerScene(dt);
+  if (mode === "vallee" && !scenePeau && !boucherie) for (const p of GENS) {
+    if (chantier && p.nom === "homme") { menerChantier(p, dt); p.o.position.y = S.hauteur(p.o.position.x, p.o.position.z); p.mix.update(dt); etiqueter(p); continue; }
+    if (essaiFeu && p.nom === "homme") { menerFeu(p, dt); p.o.position.y = S.hauteur(p.o.position.x, p.o.position.z); p.mix.update(dt); etiqueter(p); continue; }
+    let [, l, action] = horaire(p.nom, h);
+    if (essaiFeu) { l = lieux[p.nom].find(x => x[2] === "Manger")?.[1] || lieux.femme[3][1]; action = "Attente"; }
+    if (foyer && (action === "Manger" || essaiFeu)) l = { x: l.x, z: l.z, vers: foyer.objet.position };
+    const pos = p.o.position, d = Math.hypot(l.x - pos.x, l.z - pos.z), via = d > .12 ? obst.guider(p, l) : l, dx = via.x - pos.x, dz = via.z - pos.z, dv = Math.hypot(dx, dz) || 1; p.but = l;
+    let veut = l.rot ?? (l.vers ? Math.atan2(l.vers.x - l.x, l.vers.z - l.z) : Math.atan2(dx, dz));
+    if (d > .12) { const k = Math.min(p.vitesse * dt / dv, 1); pos.x += dx * k; pos.z += dz * k; veut = Math.atan2(dx, dz); jouer(p, "Marche"); }
+    else { if (action === "Affut") veut = 1.9; else if (l.rot === undefined && !l.vers) veut = p.o.rotation.y; jouer(p, frisson(p, action, horlogeFroid)); }
+    const eau = S.eau(pos.x, pos.z); pos.y = S.hauteur(pos.x, pos.z) + Math.max(eau - .75, 0);
+    if (d > .12 && eau < .05 && S.matiere(pos.x, pos.z) === "boue") trace(p, dt);
+    p.o.rotation.y += Math.atan2(Math.sin(veut - p.o.rotation.y), Math.cos(veut - p.o.rotation.y)) * Math.min(dt * 6, 1);
+    p.mix.update(dt);
+    if (suivi === p.nom) { vec.copy(pos); vec.y += p.courant === "Dormir" ? .3 : .75; const delta = vec.sub(ctl.target).multiplyScalar(Math.min(dt * 4, 1)); ctl.target.add(delta); cam.position.add(delta); }
+    etiqueter(p);
+  }
+  if (mode === "vallee") {
+    outiller(); S.avancer(dt, mobile ? 2 : 3); S.dessiner();
+    if (S.eau(foyer.objet.position.x, foyer.objet.position.z) > .03) { foyer.eteindre(); foyer.humidite = 1; }
+    foyer.avancer(dt, pluie && saison !== "hiver"); animerFaune(dt);
+    if (!boucherie) { obst.corps(GENS, new Map(GENS.map(p => [p, p.but]))); objets.avancer(dt, GENS); objets.suivre(); for (const p of GENS) neiges.marcher(S, p.trace, p.o, "pied", .5, .1, p.nom === "enfant" ? .66 : 1); }
+    if (saison === "hiver" && pluie) neiges.neige.value += dt / 45;
+    for (const T of faune.troupeaux) for (const b of T.betes) { b.trace ??= {}; neiges.marcher(S, b.trace, b.o, T.nom, (T.nom === "elephant" ? .95 : .5) * b.ech, (T.nom === "elephant" ? .46 : .15) * b.ech, b.ech); }
+    if (faune && ESPECES[suivi]) suivreBete(faune.chef(suivi), dt);
+    const u = S.matEau.uniforms; u.uT.value = vent.value; u.ciel.value.copy(ciel.material.uniforms.bas.value).lerp(ciel.material.uniforms.haut.value, .55);
+    u.jour.value = 1 - ciel.material.uniforms.nuit.value; if (foyer) foyer.jour = u.jour.value; u.soleil.value.copy(soleil.userData.dir);
+    if (chantier && !chantier.dit && S.eau(V.cuvette.x, V.cuvette.z) > .12) { chantier.dit = true; dire("L'eau est arrivée dans la cuvette."); }
+  }
+  averse(dt);
+  if (mode === "grotte") { SG.animer(vent.value, h, dt); GENS.forEach((p, i) => { jouer(p, h > 21 || h < 6 ? "Dormir" : ["Attente", "Manger", "Manger"][i]); p.mix.update(dt); etiqueter(p); }); }
+  ctl.update();
+  traces.visible = mode === "vallee"; if (mode === "vallee") cam.position.y = Math.max(cam.position.y, S.hauteur(cam.position.x, cam.position.z) + .6);
+  if (mode === "gens") for (const p of familles) p.mix.update(dt);
+  if (mode === "variantes" || mode === "gens") soleil.userData.dir.z = Math.abs(soleil.userData.dir.z) + .25, soleil.userData.dir.normalize();
+  soleil.target.position.copy(ctl.target); soleil.position.copy(ctl.target).addScaledVector(soleil.userData.dir, 90); ciel.position.copy(cam.position);
+  const hh = Math.floor(h), mm = String(Math.floor((h % 1) * 60)).padStart(2, "0");
+  info.textContent = mode === "vallee" ? `${PAYSAGES[paysage].nom} · graine ${graine} · ${hh} h ${mm} chez eux · ${Math.round(temperature(saison, h, pluie))} °C · foyer : ${foyer.etat} · horaires de démonstration` : mode === "grotte" ? `Grotte · graine ${graine} · ${hh} h ${mm} chez eux` : mode === "gens" ? `Les familles · graine ${graine} · touche quelqu'un` : `Même modèle de base, six individus par rangée · graine ${graine}`;
+  rendu.render(scene, cam);
+});
+window.pret = true;
+window.peur = () => { const p = faune.chef("cheval"); GENS[0].o.position.set(p.x + 5, p.y, p.z + 4); heure = "13"; };
+window.bilan = () => faune.troupeaux.map(T => ({ n: T.nom, etats: T.betes.map(b => b.etat[0]).join(""), eau: Math.max(...T.betes.map(b => S.eau(b.o.position.x, b.o.position.z))).toFixed(2), etale: Math.max(...T.betes.map(b => Math.hypot(b.o.position.x - T.centre.x, b.o.position.z - T.centre.z))).toFixed(0), pos: T.betes.map(b => [Math.round(b.o.position.x), Math.round(b.o.position.z)].join()).join(" ") }));
+window.voirBoire = () => { for (const T of faune.troupeaux) { const b = T.betes.find(b => b.etat === "Boire"); if (b) { const p = b.o.position; suivi = "libre"; ctl.target.copy(p).y += 1; cam.position.set(p.x + 7, p.y + 4, p.z - 7); return T.nom; } } };
+window.froid = () => ({ n: scenePeau?.n, g: GENS.map(p => [p.nom, +p.chaud.toFixed(2), p.cape, p.courant]) });
+window.objs = () => objets.liste.map(b => [+(b.o.position.y - S.hauteur(b.o.position.x, b.o.position.z)).toFixed(2), +b.o.position.x.toFixed(1), +b.o.position.z.toFixed(1), obst.pris(b.o.position.x, b.o.position.z)].join(" "));
+window.boucher = () => boucherie && ({ fait: Object.keys(boucherie.fait).join(), qui: GENS.map(p => [p.courant, +p.o.position.x.toFixed(1), +p.o.position.z.toFixed(1)].join(" ")), obj: objets.liste.map(b => `${b.nom ?? ""} ${b.o.position.x.toFixed(1)},${(b.o.position.y - S.hauteur(b.o.position.x, b.o.position.z)).toFixed(2)},${b.o.position.z.toFixed(1)}${b.porteur ? " porté" : ""}`), dit: document.getElementById("aide").textContent });
+window.sonde = () => boucherie && ({ pointe: GENS.slice(0, 2).map(p => { const b = p.o.getObjectByName("lance"); if (!b) return null; p.o.updateMatrixWorld(true); const t = b.localToWorld(new THREE.Vector3(0, 1.02, 0)).sub(p.o.position); return [t.x, t.y, t.z].map(v => +v.toFixed(2)).join(" "); }), eau: GENS.map(p => +S.eau(p.o.position.x, p.o.position.z).toFixed(2)), proie: boucherie.proie ? [boucherie.proie.o.position.x, boucherie.proie.o.position.z, boucherie.proie.couche || 0].map(v => +v.toFixed(1)).join(" ") : null, formes: GENS.map(p => { let n = ""; p.o.traverse(m => { if (m.morphTargetDictionary && !n) n = Object.keys(m.morphTargetDictionary).length + " " + m.morphTargetInfluences.slice(0, 3).map(v => v.toFixed(2)); }); return n; }) });
+window.essai = (n) => { for (let i = 0; i < n; i++) { if (boucherie) { menerScene(.05); foyer.avancer(.05, false); animerFaune(.05); continue; } if (scenePeau) { for (const p of GENS) sentir(p, .05, temperature(saison, heureCourante(), pluie), foyer, pluie, false); scenePeau.avancer(.05, jouer, i * .05); for (const p of GENS) { p.o.position.y = S.hauteur(p.o.position.x, p.o.position.z); p.mix.update(.05); etiqueter(p); } } if (essaiFeu) { const p = GENS[0]; menerFeu(p, .05); p.o.position.y = S.hauteur(p.o.position.x, p.o.position.z); p.mix.update(.05); } if (foyer) foyer.avancer(.05, pluie && saison !== "hiver"); if (faune) { animerFaune(.05); if (ESPECES[suivi]) suivreBete(faune.chef(suivi), .05); } if (chantier) { menerChantier(GENS[0], .05); GENS[0].o.position.y = S.hauteur(GENS[0].o.position.x, GENS[0].o.position.z); GENS[0].mix.update(.05); } S.avancer(.033, 3); if (mode === "vallee") { objets.avancer(.05, GENS); objets.suivre(); neiger(.05); if (saison === "hiver" && pluie) neiges.neige.value += .05 / 45; for (const T of faune.troupeaux) for (const b of T.betes) { b.trace ??= {}; neiges.marcher(S, b.trace, b.o, T.nom, (T.nom === "elephant" ? .95 : .5) * b.ech, (T.nom === "elephant" ? .46 : .15) * b.ech, b.ech); } } } if (foyer && !chantier) return { etat: foyer.etat, chaleur: +foyer.chaleur.toFixed(2), humidite: +foyer.humidite.toFixed(2) }; return chantier ? { i: chantier.i, total: chantier.points.length, eau: +S.eau(V.cuvette.x, V.cuvette.z).toFixed(3), journal: S.journal.length } : { journal: S.journal.length }; };
+</script></body></html>

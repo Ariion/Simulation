@@ -1,0 +1,193 @@
+/* Ce qu'on voit des habitants et de leurs camps. Un modèle 3D n'est créé que la première fois qu'on regarde
+   quelqu'un d'assez près ; hors champ il n'est ni dessiné ni animé, mais sa vie continue dans peuple.js. */
+import * as THREE from "three";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { naitre, incarner, taille, murir } from "./individus.js";
+import { hasard } from "./bruit.js";
+
+const Y = new THREE.Vector3(0, 1, 0);
+export function surnom(g) {
+  const f = g.forme, F = g.genre !== "homme", t = [
+    [f.Nez, "au grand nez", "au petit nez"], [f.Arcade, "aux gros sourcils", null], [f.Pommettes, "aux pommettes hautes", null], [f.Menton, "au menton fort", "au menton fuyant"], [f.Corpulence, g.genre === "femme" ? "la ronde" : "le rond", F && g.genre === "femme" ? "la maigre" : "le maigre"],
+    [f.Muscle - .2, g.genre === "femme" ? "la forte" : "le fort", null], [g.grandeur * 14, g.genre === "femme" ? "la grande" : "le grand", g.genre === "femme" ? "la petite" : "le petit"], [f.Cheveux, "aux longs cheveux", "aux cheveux courts"], [f.Barbe, "à la grande barbe", null], [f.VisageLong, "au long visage", "au visage rond"]];
+  const tri = t.map(([v, p, m]) => [Math.abs(v), v > 0 ? p : m]).filter(x => x[1]).sort((a, b) => b[0] - a[0]);
+  return tri.map(x => x[1]);
+}
+
+const BASES = { homme: "L'homme", femme: "La femme", enfant: "L'enfant" };
+function nommer(g, i, pris) {
+  const dire = m => /^(le|la) /.test(m) ? `${BASES[g.genre]} ${m.replace(/^(le|la) /, "")}` : `${BASES[g.genre]} ${m}`;
+  const mots = surnom(g); for (const m of mots) if (!pris.has(dire(m))) return dire(m);
+  return `${dire(mots[0] ?? "sans surnom")} (${i + 1})`;
+}
+
+export function faireTraits(graine) {
+  const r = hasard(graine * 13 + 5), genes = [], pris = new Set();
+  const f = (i, genre, parents) => { const g = naitre(r, genre, parents?.map(k => genes[k])); genes[i] = g;
+    const mot = surnom(g).find(m => !pris.has(genre + m)) ?? String(i + 1); pris.add(genre + mot);
+    const base = genre === "homme" ? "L'homme" : genre === "femme" ? "La femme" : "L'enfant";
+    return { genes: g, nom: /^(le|la) /.test(mot) ? `${base} ${mot.replace(/^(le|la) /, "")}` : `${base} ${mot}` }; };
+  // ceux qui naissent ensuite : le tirage dépend de leur numéro, pas de ce qui est encore en mémoire
+  f.nouveau = (i, parents, gens) => { const g = naitre(hasard(graine * 13 + 5 + i * 977), "enfant", parents); return { genes: g, nom: nommer(g, i, new Set(gens.filter(p => !p.mort).map(p => p.nom))) }; };
+  f.adulte = (p, gens) => { const g = murir(p.genes, p.sexe); return { genes: g, nom: nommer(g, p.id, new Set(gens.filter(q => q !== p && !q.mort).map(q => q.nom))) }; };
+  return f;
+}
+/* la taille d'un enfant selon son âge, rapportée au modèle (environ six ans) ; un jeune adulte finit de grandir */
+const CROIT = [[1.5, .74], [3, .86], [6, 1], [9, 1.17], [14, 1.4]];
+export function croissance(sexe, age) {
+  if (sexe !== "enfant") return age < 18 ? .91 + Math.max(0, age - 14) / 4 * .09 : 1;
+  let i = 1; while (i < CROIT.length - 1 && CROIT[i][0] < age) i++; const [a, A] = CROIT[i - 1], [b, B] = CROIT[i];
+  return A + (B - A) * Math.max(0, Math.min(1, (age - a) / (b - a)));
+}
+
+const DIRE = e => { const d = document.createElement("div"); d.className = e; document.getElementById("etiquettes").append(d); return d; };
+
+export class Figures {
+  constructor(scene, carte, peuple, modeles, nouveaune) {
+    this.nn = nouveaune;
+    this.scene = scene; this.carte = carte; this.P = peuple; this.M = modeles; this.corps = new Map(); this.camps = new Map(); this.dessines = 0; this.t = 0;
+    const c = document.createElement("canvas"); c.width = c.height = 64; let x = c.getContext("2d"); x.fillStyle = "#1c120b"; x.strokeStyle = "#f4dcb4"; x.lineWidth = 5;
+    x.beginPath(); x.arc(32, 15, 9, 0, 7); x.stroke(); x.fill(); x.beginPath(); x.roundRect(22, 26, 20, 34, 9); x.stroke(); x.fill();
+    this.pion = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false });
+    const d = document.createElement("canvas"); d.width = d.height = 64; x = d.getContext("2d"); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); this.rond = new THREE.CanvasTexture(d);
+    this.feux = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xff8a3a, 0, 26, 1.6); scene.add(l); return l; });
+    this.noms = new Map(); this.titres = new Map(); this.frustum = new THREE.Frustum(); this.mx = new THREE.Matrix4(); this.sph = new THREE.Sphere();
+  }
+  #vu(x, y, z, R) { this.sph.center.set(x, y, z); this.sph.radius = R; return this.frustum.intersectsSphere(this.sph); }
+  #creer(p) {
+    const i = p.sexe === "homme" ? 0 : p.sexe === "femme" ? 1 : 2, o = clone(this.M[i].scene);
+    o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; if (m.name === "Cape") m.visible = false; } });
+    const mix = new THREE.AnimationMixer(o), act = {}; this.M[i].animations.forEach(a => act[a.name] = mix.clipAction(a));
+    const f = { o, mix, act, courant: null, sexe: p.sexe, os: o.getObjectByName("chest"), ventres: [] }; incarner(f, p.genes);
+    o.traverse(m => { const i = m.morphTargetDictionary?.Grossesse; if (i !== undefined) f.ventres.push([m.morphTargetInfluences, i]); }); f.poils = []; o.traverse(m => { const u = m.isMesh && m.material.userData?.u; if (u) f.poils.push(u); }); o.position.set(p.x, this.carte.hauteur(p.x, p.z), p.z); o.rotation.y = p.cap; this.scene.add(o); return f;
+  }
+  /* le nouveau-né dans son écharpe (modelé dans Blender sur la femme au repos), accroché au torse de sa mère */
+  #bebe(p, mere) {
+    const base = this.M[1].scene; if (!this.repos) { base.updateMatrixWorld(true); this.repos = base.getObjectByName("chest").matrixWorld.clone().invert(); }
+    const g = new THREE.Group(), o = this.nn.scene.clone(true), centre = new THREE.Vector3(-.015, 1.12, .215), petit = new THREE.Group(); petit.position.copy(centre);
+    for (const m of [...o.children]) { m.traverse(x => { if (!x.isMesh) return; x.castShadow = x.receiveShadow = true; x.frustumCulled = false; if (x.material.name === "BebePeau") { x.material = x.material.clone(); x.material.color.setScalar(.92 + p.genes.teinte); } });
+      if (!/echarpe/i.test(m.name)) { m.position.sub(centre); petit.add(m); } }
+    g.add(o, petit); this.repos.decompose(g.position, g.quaternion, g.scale); mere.os.add(g); g.userData.petit = petit; return g;
+  }
+  #oublier(id) { const f = this.corps.get(id); f.paquet?.removeFromParent(); if (f.o) this.scene.remove(f.o); if (f.pion) this.scene.remove(f.pion); this.corps.delete(id); }
+  #jouer(f, n) { if (!f.act[n]) n = "Attente"; if (f.courant === n) return f.act[n]; const a = f.act[n]; a.reset().play(); if (f.courant) a.crossFadeFrom(f.act[f.courant], .35, false); else a.time = Math.random() * a.getClip().duration; f.courant = n; return a; }
+  #hutte(a, graine) {
+    const g = new THREE.Group(), r = hasard(graine), bois = this.bois ??= new THREE.MeshLambertMaterial({ color: 0x6b4a2c }), feuille = this.chaume ??= new THREE.MeshLambertMaterial({ color: 0x7c7440, flatShading: true, side: THREE.DoubleSide });
+    const geo = this.perche ??= new THREE.CylinderGeometry(.035, .06, 1, 5).translate(0, .5, 0), perches = [];
+    const ouverture = Math.atan2(0, 1);
+    for (let i = 0; i < 22; i++) { const t = .55 + i / 22 * (6.283 - 1.1), m = new THREE.Mesh(geo, bois), pied = new THREE.Vector3(Math.sin(t) * (1.35 + r() * .15), 0, Math.cos(t) * (1.35 + r() * .15)), haut = new THREE.Vector3((r() - .5) * .25, 1.75 + r() * .15, (r() - .5) * .25), d = haut.clone().sub(pied);
+      m.position.copy(pied); m.scale.set(1, d.length() * 1.12, 1); m.quaternion.setFromUnitVectors(Y, d.normalize()); m.castShadow = true; perches.push(m); }
+    perches.sort(() => r() - .5); perches.forEach(m => g.add(m));
+    const toit = new THREE.ConeGeometry(1.36, 1.55, 18, 4, true, .5, 6.283 - 1), p = toit.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getX(i) * 17 + p.getY(i) * 23) * .06 + (r() - .5) * .07; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } toit.computeVertexNormals();
+    const t = new THREE.Mesh(toit, feuille); t.position.y = .775; t.castShadow = true; g.add(t);
+    g.position.set(a.x, this.carte.hauteur(a.x, a.z) - .05, a.z); g.userData = { perches, toit: t }; return g;
+  }
+  #camp(c) {
+    const g = new THREE.Group(), r = hasard(c.id * 91), roc = this.roc ??= new THREE.MeshStandardMaterial({ color: 0x6f6a62, roughness: .95, flatShading: true });
+    const foyer = new THREE.Group(); const pierre = this.gp ??= new THREE.IcosahedronGeometry(.14, 0).scale(1, .7, 1);
+    for (let i = 0; i < 11; i++) { const m = new THREE.Mesh(pierre, roc); const a = i / 11 * 6.283; m.position.set(Math.cos(a) * .55, .05, Math.sin(a) * .55); m.rotation.set(r() * 3, r() * 3, 0); m.scale.setScalar(.8 + r() * .5); foyer.add(m); }
+    const buche = this.gb ??= new THREE.CylinderGeometry(.055, .07, .8, 6), brun = this.brun ??= new THREE.MeshLambertMaterial({ color: 0x3d2a1a });
+    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(buche, brun); m.rotation.set(0, i * .8, 1.35); m.position.y = .12; foyer.add(m); }
+    const flammes = new THREE.Group(); for (const [col, h, R] of [[0xff5a14, .85, .26], [0xffa022, .62, .18], [0xffe27a, .36, .1]]) { const m = new THREE.Mesh(new THREE.ConeGeometry(R, h, 7, 1, true).translate(0, h / 2, 0), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); flammes.add(m); }
+    flammes.position.y = .08; foyer.add(flammes);
+    const lueur = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.rond, color: 0xff7a22, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); lueur.position.y = .45; foyer.add(lueur);
+    const fumee = Array.from({ length: 16 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.rond, color: 0xd9d4cc, transparent: true, depthWrite: false })); foyer.add(s); return s; });
+    g.add(foyer);
+    const baies = this.gf ??= new THREE.IcosahedronGeometry(.07, 0), vivres = []; for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(baies, this.fruit ??= new THREE.MeshLambertMaterial({ color: 0x8c3b2a })); const a = r() * 6.3, d = Math.sqrt(r()) * .38; m.position.set(1.25 + Math.cos(a) * d, .05 + (1 - d / .4) * r() * .2, .7 + Math.sin(a) * d); g.add(m); vivres.push(m); }
+    const tas = []; for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(buche, brun); m.rotation.set(0, (r() - .5) * .5, Math.PI / 2); m.position.set(-1.35 + (r() - .5) * .15, .07 + Math.floor(i / 4) * .11, -.5 + (i % 4) * .13); g.add(m); tas.push(m); }
+    this.scene.add(g); return { g, foyer, flammes, lueur, fumee, vivres, tas, huttes: [] };
+  }
+  /* on efface tout ce qui est dessiné (retour d'un aperçu en avance) : cela se recrée à la première image */
+  raz() {
+    for (const [id] of this.corps) this.#oublier(id);
+    for (const m of [this.noms, this.titres]) { for (const e of m.values()) e.remove(); m.clear(); }
+    for (const v of this.camps.values()) this.scene.remove(v.g); this.camps.clear();
+  }
+  titre(map, cle, classe) { let e = map.get(cle); if (!e) { e = DIRE(classe); map.set(cle, e); } return e; }
+  #poser(e, cam, x, y, z, texte) { const v = this.v ??= new THREE.Vector3(); v.set(x, y, z).project(cam); const ok = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && texte; e.hidden = !ok; if (!ok) return; if (e.textContent !== texte) e.textContent = texte; e.style.transform = `translate(-50%,-100%) translate(${(v.x + 1) * innerWidth / 2}px,${(1 - v.y) * innerHeight / 2}px)`; }
+  voir(cam, dt, vitesse, nuit, choisi) {
+    this.t += dt; this.frustum.setFromProjectionMatrix(this.mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const P = this.P, carte = this.carte; this.dessines = 0;
+    const al = Math.min(1, P.reste / .5);
+    for (const [id] of this.corps) if (!P.gens[id] || P.gens[id].mort) this.#oublier(id);
+    for (const [id, e] of this.noms) if (!P.gens[id] || P.gens[id].mort) { e.remove(); this.noms.delete(id); }
+    for (const p of P.gens) {
+      if (p.mort) continue;
+      const px = p.ax == null ? p.x : p.ax + (p.x - p.ax) * al, pz = p.az == null ? p.z : p.az + (p.z - p.az) * al;    // entre deux pas du monde
+      let f = this.corps.get(p.id);
+      if (f?.o && f.sexe !== p.sexe) { this.scene.remove(f.o); f.o = null; f.courant = null; }
+      const mere = P.porteur(p), age = P.age(p), gr = croissance(p.sexe, age);
+      if (mere) {                                              // porté : pas de corps à lui, un paquet contre sa mère
+        const m = this.corps.get(mere.id), vu = !!m?.o?.visible && !mere.abri;
+        if (f?.o) f.o.visible = false;
+        if (f?.paquet && f.chez !== m?.o) { f.paquet.removeFromParent(); f.paquet = null; }
+        if (vu && !f?.paquet) { f ??= {}; f.paquet = this.#bebe(p, m); f.chez = m.o; this.corps.set(p.id, f); }
+        if (f?.paquet) { f.paquet.visible = vu; f.paquet.userData.petit.scale.setScalar(1 + Math.min(age, 1.5) * .2); }
+        if (f?.pion) f.pion.visible = false; const e = this.noms.get(p.id); if (e) e.hidden = true; continue;
+      }
+      if (f?.paquet) { f.paquet.removeFromParent(); f.paquet = null; }
+      const h = carte.hauteur(px, pz), d = Math.hypot(px - cam.position.x, h - cam.position.y, pz - cam.position.z), champ = this.#vu(px, h + .8, pz, 1.6);
+      const pres = champ && d < 120 && !p.abri, loin = champ && d >= 120 && d < 900;
+      if (pres && !f?.o) { f = { ...f, ...this.#creer(p) }; this.corps.set(p.id, f); }
+      if (loin && !f?.pion) { f ??= {}; f.pion = new THREE.Sprite(this.pion); this.scene.add(f.pion); this.corps.set(p.id, f); }
+      if (f?.o) { f.o.visible = pres; if (pres) { this.dessines++;
+          const q = f.o.position, saut = Math.hypot(q.x - px, q.z - pz) > 3, k = saut ? 1 : Math.min(dt * 12, 1); q.x += (px - q.x) * k; q.z += (pz - q.z) * k; q.y = Math.max(carte.hauteur(q.x, q.z), -.5);
+          const a = Math.atan2(Math.sin(p.cap - f.o.rotation.y), Math.cos(p.cap - f.o.rotation.y)); f.o.rotation.y += a * Math.min(dt * 8, 1);
+          const act = this.#jouer(f, !p.bebe ? p.anim : /^(Attente|Choyer)$/.test(p.anim) ? "Bercer" : p.anim === "Porter" ? "Marche" : p.anim); act.timeScale = Math.min(vitesse, 3); f.mix.update(dt);
+          f.o.scale.setScalar((1 + p.genes.grandeur) * gr); const v = P.ventre(p); for (const [t, i] of f.ventres) t[i] = v * 1.2;
+          if (age > 36) { const gris = Math.max(p.genes.gris, Math.min(.85, (age - 36) / 11)); for (const u of f.poils) u.uGris.value = gris; } } }
+      if (f?.pion) { f.pion.visible = loin; if (loin) { const s = Math.max(1.7, d * .022); f.pion.scale.set(s, s, 1); f.pion.position.set(px, h + s * .5, pz); } }
+      const e = this.titre(this.noms, p.id, "nom");
+      const ou = p.abri ? "à l'abri" : p.grosse && P.jours(p) > 80 ? `${p.quoi} · ${P.moisDe(p)}e mois` : p.quoi;
+      this.#poser(e, cam, px, h + (p.abri ? 2.2 : taille(p.genes) * gr + .22), pz, (pres || (p.abri && champ && d < 60)) && (d < 17 || choisi === p) ? (choisi === p || d < 9 ? `${p.nom} · ${ou}` : ou) : "");
+    }
+    const allumes = [];
+    for (const c of P.camps) {
+      let v = this.camps.get(c.id); const actif = c.gens.length || c.abris.length; if (!actif && !v) continue;
+      const h = carte.hauteur(c.x, c.z), d = Math.hypot(c.x - cam.position.x, h - cam.position.y, c.z - cam.position.z), champ = this.#vu(c.x, h + 8, c.z, 16);
+      if (!v) { if (c.voyage || !champ || d > 900) { this.#poser(this.titre(this.titres, c.id, "camp"), cam, c.x, h + 3, c.z, champ && c.voyage ? `En route · ${c.gens.length}` : ""); continue; } v = this.#camp(c); this.camps.set(c.id, v); }
+      const route = !!c.voyage; v.g.visible = champ && d < 900 && !route;
+      const t = this.titre(this.titres, c.id, "camp");
+      this.#poser(t, cam, c.x, h + (route ? 2.8 : 3.4), c.z, champ && d > (route ? 18 : 22) && c.gens.length ? (route ? `En route · ${c.gens.length}` : `Camp ${c.id} · ${c.gens.length}`) : "");
+      if (c.feu && c.gens.length && !route) allumes.push({ c, d, h });
+      if (!v.g.visible) continue;
+      v.g.position.set(0, 0, 0); v.foyer.position.set(c.x, h, c.z);
+      v.vivres.forEach((m, i) => { m.visible = i < c.reserve; m.position.y ??= 0; }); v.tas.forEach((m, i) => m.visible = i < c.bois);
+      if (!v.pose) { v.pose = true; for (const m of [...v.vivres, ...v.tas]) { m.position.x += c.x; m.position.z += c.z; m.position.y += h; } }
+      v.huttes.forEach((H, i) => H.visible = i < c.abris.length);
+      c.abris.forEach((a, i) => { let H = v.huttes[i]; if (!H) { H = v.huttes[i] = this.#hutte(a, c.id * 17 + i); H.rotation.y = Math.atan2(c.x - a.x, c.z - a.z); v.g.add(H); }
+        const n = H.userData.perches.length; H.userData.perches.forEach((m, k) => m.visible = k < a.f / .75 * n); H.userData.toit.visible = a.f > .78; H.userData.toit.scale.setScalar(a.f >= 1 ? 1 : .985); });
+      v.flammes.visible = !!c.feu; v.lueur.visible = !!c.feu;
+      v.flammes.children.forEach((m, i) => { m.scale.set(1 + Math.sin(this.t * 13 + i) * .12, 1 + Math.sin(this.t * 9 + i * 2) * .22 + Math.sin(this.t * 23 + i) * .1, 1 + Math.cos(this.t * 11 + i) * .12); m.rotation.y = this.t * (i + 1) * 1.3; });
+      v.lueur.scale.setScalar((nuit ? 3.6 : 1.5) + Math.sin(this.t * 17) * .15); v.lueur.material.opacity = nuit ? .55 : .25;
+      // la fumée monte haut : c'est elle qui trahit, de loin, les nouveaux camps
+      v.fumee.forEach((s, i) => { const k = (this.t * .055 + i / v.fumee.length) % 1; s.visible = !!c.feu; s.position.set(Math.sin(k * 5 + i) * k * .9 + k * k * 5, .8 + k * 15, Math.cos(k * 4 + i * 2) * k * .8); s.scale.setScalar(.35 + k * 3.4); s.material.opacity = Math.min(k * 9, 1) * (1 - k) * (nuit ? .16 : .42); });
+    }
+    allumes.sort((a, b) => a.d - b.d); this.feux.forEach((l, i) => { const a = allumes[i]; l.intensity = a ? (nuit ? 22 : 5) * (1 + Math.sin(this.t * 15 + i) * .08) : 0; if (a) l.position.set(a.c.x, a.h + 1, a.c.z); });
+  }
+}
+
+/* quelques hardes de cerfs et de chevaux, elles aussi dessinées seulement quand on les regarde */
+export class Betes {
+  constructor(scene, carte, modeles, graine) {
+    this.scene = scene; this.carte = carte; this.M = modeles; const r = this.r = hasard(graine * 51); this.liste = [];
+    for (let k = 0; k < 14; k++) { let x, z, n = 0; do { x = (r() - .5) * 1600; z = (r() - .5) * 1500 + 80; } while (n++ < 40 && (carte.hauteur(x, z) < .6 || carte.bois(x, z) > .45 || Math.hypot(x - carte.camp.x, z - carte.camp.z) < 45));
+      if (k === 0) { x = carte.camp.x + 34; z = carte.camp.z - 22; }
+      const e = k % 3 === 2 ? "cheval" : "cerf"; for (let i = 0; i < 3 + (k % 3); i++) { const bx = x + (r() - .5) * 14, bz = z + (r() - .5) * 14; this.liste.push({ e, x: bx, z: bz, ox: x, oz: z, cap: r() * 6.3, but: null, t: r() * 20, ech: .85 + r() * .25 }); } }
+    this.dessines = 0;
+  }
+  voir(frustum, cam, dt, vitesse) {
+    this.dessines = 0; const s = this.s ??= new THREE.Sphere(new THREE.Vector3(), 2), C = this.carte;
+    for (const b of this.liste) {
+      const pas = dt * vitesse; b.t -= pas;
+      if (b.t < 0) { if (b.but) { b.but = null; b.t = 8 + this.r() * 25; } else { const x = b.ox + (this.r() - .5) * 22, z = b.oz + (this.r() - .5) * 22; if (C.hauteur(x, z) > .3) b.but = { x, z }; b.t = 15; } }
+      if (b.but) { const d = Math.hypot(b.but.x - b.x, b.but.z - b.z); if (d < .3) b.t = 0; else { b.x += (b.but.x - b.x) / d * Math.min(.8 * pas, d); b.z += (b.but.z - b.z) / d * Math.min(.8 * pas, d); b.cap = Math.atan2(b.but.x - b.x, b.but.z - b.z); } }
+      s.center.set(b.x, C.hauteur(b.x, b.z) + .8, b.z); const vu = frustum.intersectsSphere(s) && s.center.distanceTo(cam.position) < 170;
+      if (vu && !b.o) { const M = this.M[b.e]; b.o = clone(M.scene); b.o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } }); b.mix = new THREE.AnimationMixer(b.o); b.act = {}; M.animations.forEach(a => b.act[a.name] = b.mix.clipAction(a)); b.o.scale.setScalar(b.ech); this.scene.add(b.o); }
+      if (!b.o) continue; b.o.visible = vu; if (!vu) continue; this.dessines++;
+      const n = b.but ? (b.act.Marche ? "Marche" : "Attente") : (b.act.Broute && Math.floor(b.t / 6) % 3 ? "Broute" : "Attente");
+      if (b.courant !== n && b.act[n]) { b.act[n].reset().play(); if (b.courant) b.act[n].crossFadeFrom(b.act[b.courant], .4, false); b.courant = n; }
+      b.o.position.set(b.x, C.hauteur(b.x, b.z), b.z); b.o.rotation.y = b.cap; b.mix.timeScale = Math.min(vitesse, 3); b.mix.update(dt);
+    }
+  }
+}

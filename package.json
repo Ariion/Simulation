@@ -1,0 +1,1 @@
+{ "name": "le-monde", "private": true, "type": "module", "scripts": { "avancer": "node tools/avancer.mjs" }, "dependencies": { "three": "0.160.0" } }

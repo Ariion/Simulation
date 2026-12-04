@@ -1,0 +1,43 @@
+name: Le monde
+on:
+  push: { branches: [main] }
+  schedule: [{ cron: "23 * * * *" }]
+  workflow_dispatch:
+concurrency: { group: monde, cancel-in-progress: false }
+jobs:
+  vivre:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions: { contents: write, pages: read }
+    outputs: { site: "${{ steps.site.outputs.ouvert }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npm run avancer
+      - name: Garder leur mémoire
+        run: |
+          git config user.name "le-monde"
+          git config user.email "le-monde@users.noreply.github.com"
+          git add etat.json
+          git diff --cached --quiet || (git commit -m "Un nouveau jour" && git pull --rebase && git push)
+      - name: Le site est-il activé ?
+        id: site
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1 && echo "ouvert=oui" >> "$GITHUB_OUTPUT" || echo "Pages pas encore activé : le monde vit, la page n'est pas publiée."
+      - name: Préparer la page
+        if: steps.site.outputs.ouvert == 'oui'
+        run: mkdir _site && cp index.html *.js *.json *.wasm *.jpg *.webp _site/ && rm _site/package*.json
+      - if: steps.site.outputs.ouvert == 'oui'
+        uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+  publier:
+    needs: vivre
+    if: needs.vivre.outputs.site == 'oui'
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
