@@ -7,7 +7,7 @@ Des premiers humains, il y a 400 000 ans. Une journée chez eux dure 12 minutes 
 2. Settings > Pages > Source : « GitHub Actions ».
 3. Onglet Actions > « Le monde » > Run workflow (ou attendre l'heure suivante).
 
-Chaque heure, `tools/avancer.mjs` fait vivre le monde jusqu'au présent et garde son état dans `etat.json`.
+Plusieurs fois par jour (GitHub vise toutes les 30 minutes mais saute parfois des passages), `tools/avancer.mjs` fait vivre le monde jusqu'au présent et garde son état dans `etat.json`.
 
 ## Où sont les choses
 - à la racine : le site (`peuple.js` les habitants, `carte.js` la région, `gens.js` leur apparence, `monde.js` la caméra et l'interface)
