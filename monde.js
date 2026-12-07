@@ -7,6 +7,7 @@ import { Espace } from "./terre.js";
 import { Carte, DEMI } from "./carte.js";
 import { Peuple, JOUR, TERME } from "./peuple.js";
 import { Paysage, couleurSol } from "./paysage.js";
+import { Grottes } from "./grottes.js";
 import { Figures, Betes, faireTraits } from "./gens.js";
 import { vent, ventForce } from "./moteur.js";
 import { Ciel } from "./ciel.js";
@@ -46,7 +47,7 @@ async function charger() {
   const paysage = new Paysage(scene, carte, decors, ancres);
   paysage.degages = [{ x: carte.camp.x, z: carte.camp.z, R: 11 }]; if (mobile) paysage.finesse = .75;
   monde = { carte, peuple, paysage, figures: new Figures(scene, carte, peuple, [h, f, e], nn), betes: new Betes(scene, carte, { cerf, cheval }, peuple), fond: dessinerFond(carte), campsVus: 1 };
-  monde.ciel = new Ciel(scene, mobile); paysage.saison = ["printemps", "ete", "automne", "hiver"][peuple.m.saison]; saisonVue = peuple.m.saison;
+  monde.grottes = new Grottes(scene, carte); monde.ciel = new Ciel(scene, mobile); paysage.saison = ["printemps", "ete", "automne", "hiver"][peuple.m.saison]; saisonVue = peuple.m.saison;
   await rattraper(); raconter();
   $("go").disabled = false; direMenu(); window.pret = true;
 }
@@ -220,7 +221,7 @@ function vivre(dt, vite = 1) {
   scene.background.lerp(GRIS.clone().multiplyScalar(.12 + jourLum * .88), gris * .8).lerp(FLASH, flash * .55); scene.fog.color.copy(scene.background);
   soleil.intensity *= 1 - gris * .78; hemi.intensity = hemi.intensity * (1 - gris * .4) + flash * 5;
   vent.value += dt * (1 + C.m.vent * 2.4); ventForce.value = .55 + C.m.vent * 1.9;
-  const sais = mt.saison; if (sais !== saisonVue) { saisonVue = sais; paysage.saison = ["printemps", "ete", "automne", "hiver"][sais]; paysage.refaire(); }
+  monde.grottes?.voir(cam); const sais = mt.saison; if (sais !== saisonVue) { saisonVue = sais; paysage.saison = ["printemps", "ete", "automne", "hiver"][sais]; paysage.refaire(); }
   paysage.sol.emissive.setRGB(C.m.neige * .3 * (.3 + jourLum * .7), C.m.neige * .31 * (.3 + jourLum * .7), C.m.neige * .34 * (.3 + jourLum * .7)); paysage.sol.color.setScalar(1 - C.m.pluie * .3);
   if (etat === "region") piloter(dt);
   const loin = cam.position.distanceTo(ctl.target), epais = Math.max(C.m.brume * .85, C.m.pluie * .7, C.m.neige * .6, C.m.tempete * .4); scene.fog.near = (150 + loin * .8) * (1 - epais * .92); scene.fog.far = Math.max(60, (560 + loin * .6) * (1 - epais * .8));

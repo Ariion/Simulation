@@ -181,8 +181,8 @@ export class Figures {
       v.g.position.set(0, 0, 0); v.foyer.position.set(c.x, h, c.z);
       v.vivres.forEach((m, i) => { m.visible = i < c.reserve; m.position.y ??= 0; }); v.tas.forEach((m, i) => m.visible = i < c.bois);
       if (!v.pose) { v.pose = true; for (const m of [...v.vivres, ...v.tas]) { m.position.x += c.x; m.position.z += c.z; m.position.y += h; } }
-      v.huttes.forEach((H, i) => H.visible = i < c.abris.length);
-      c.abris.forEach((a, i) => { let H = v.huttes[i]; if (!H) { H = v.huttes[i] = this.#hutte(a, c.id * 17 + i); H.rotation.y = Math.atan2(c.x - a.x, c.z - a.z); v.g.add(H); }
+      v.huttes.forEach((H, i) => H.visible = i < c.abris.length && !c.abris[i]?.grotte != null && c.abris[i]?.grotte == null);
+      c.abris.forEach((a, i) => { if (a.grotte != null) return; let H = v.huttes[i]; if (!H) { H = v.huttes[i] = this.#hutte(a, c.id * 17 + i); H.rotation.y = Math.atan2(c.x - a.x, c.z - a.z); v.g.add(H); }
         const n = H.userData.perches.length; H.userData.perches.forEach((m, k) => m.visible = k < a.f / .75 * n); H.userData.toit.visible = a.f > .78; H.userData.toit.scale.setScalar(a.f >= 1 ? 1 : .985);
         const dc = Math.hypot(cam.position.x - a.x, cam.position.y - H.position.y - 1, cam.position.z - a.z), op = Math.min(1, Math.max(.1, (dc - 5) / 7)), T = H.userData.toit;
         H.userData.dedans.visible = a.f >= 1 && dc < 24; T.material.transparent = op < .99; T.material.opacity = op; T.material.depthWrite = op > .6; T.castShadow = op > .6; });

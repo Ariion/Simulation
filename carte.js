@@ -47,6 +47,25 @@ export class Carte {
       if (n > note) { note = n; mieux = { x, z }; } }
     return mieux ?? { x: 60, z: 40 };
   }
+  /* les grottes et abris sous roche : un front de roche derrière (au moins 1,7 m de dénivelé sur 8 m), un replat devant, de l'eau pas trop loin.
+     Même graine, mêmes grottes, pour tout le monde. Chaque grotte : x,z au fond, cap = direction de la sortie, cx,cz = le seuil où l'on fait le feu. */
+  grottes() {
+    if (this._gr) return this._gr;
+    const r = hasard(this.g * 53 + 11), bons = [];
+    for (let i = 0; i < 120; i++) for (let j = 0; j < 120; j++) {
+      const x = -960 + i * 16 + (r() - .5) * 10, z = -960 + j * 16 + (r() - .5) * 10, h = this.hauteur(x, z); if (h < 1.3 || h > 40) continue;
+      const gx = (this.hauteur(x + 3, z) - this.hauteur(x - 3, z)) / 6, gz = (this.hauteur(x, z + 3) - this.hauteur(x, z - 3)) / 6, gl = Math.hypot(gx, gz); if (gl < .14 || gl > .5) continue;
+      const ux = gx / gl, uz = gz / gl, rise = this.hauteur(x + ux * 8, z + uz * 8) - h; if (rise < 1.7) continue;
+      const cx = x - ux * 4.5, cz = z - uz * 4.5, hc = this.hauteur(cx, cz); if (hc < .9 || this.pente(cx, cz) > .24 || Math.abs(hc - h) > 1.6) continue;
+      const e = this.eauProche(cx, cz, 170); if (!e || e.d < 20) continue;
+      bons.push({ x, z, cap: { x: -ux, z: -uz }, cx, cz, h, note: rise - e.d * .02 + r() * 1.5 });
+    }
+    bons.sort((a, b) => b.note - a.note); const g = [];
+    for (const b of bons) if (g.length < 16 && g.every(o => Math.hypot(o.x - b.x, o.z - b.z) > 130)) g.push(b);
+    return this._gr = g;
+  }
+  /* la place d'un dormeur au fond de la grotte i (0 à 7) */
+  couchage(i, k) { const g = this.grottes()[i], a = Math.atan2(-g.cap.z, -g.cap.x) + (k - 3.5) * .42; return { x: g.x + Math.cos(a) * 2, z: g.z + Math.sin(a) * 2 }; }
   /* chemin à travers la région, en évitant l'eau profonde (on passe aux gués) */
   droit(a, b) { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4); for (let k = 1; k < n; k++) if (this.hauteur(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n) < -.45) return false; return true; }
   chemin(a, b) {
