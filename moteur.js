@@ -44,19 +44,19 @@ const SAISONS = {             // teinte des feuillages caducs, de l'herbe, part 
   automne:   { f: [[4.2, 1.25, .35], [3.6, .75, .3], [2.4, 1.7, .35], [1.5, 1.2, .6]], h: [1.7, 1.15, .7], garde: .7, fruits: .8 },
   hiver:     { f: [[2.4, .9, .5]], h: [1.7, 1.6, 1.8], garde: .04, fruits: 0 },
 };
-export const vent = { value: 0 };
+export const vent = { value: 0 }, ventForce = { value: 1 };
 
 function matiere(opts) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: opts.double ? THREE.DoubleSide : THREE.FrontSide });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uT = vent;
+    sh.uniforms.uT = vent; sh.uniforms.uW = ventForce;
     if (opts.double)   // les deux faces d'une feuille reçoivent la même lumière
       sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""));
-    if (opts.vent) sh.vertexShader = "uniform float uT;\n" + sh.vertexShader.replace("#include <begin_vertex>",
+    if (opts.vent) sh.vertexShader = "uniform float uT, uW;\n" + sh.vertexShader.replace("#include <begin_vertex>",
       `#include <begin_vertex>
        #ifdef USE_INSTANCING
        float ph = instanceMatrix[3].x*.37 + instanceMatrix[3].z*.29;
-       float amp = ${opts.vent.toFixed(3)} * ${opts.souple ? "max(position.y,0.0)*1.6" : "1.0"};
+       float amp = uW * ${opts.vent.toFixed(3)} * ${opts.souple ? "max(position.y,0.0)*1.6" : "1.0"};
        transformed.x += sin(uT*1.6+ph+position.y*2.0)*amp; transformed.z += cos(uT*1.1+ph*1.7)*amp*.6;
        #endif`);
   };

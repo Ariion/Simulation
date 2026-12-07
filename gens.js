@@ -167,27 +167,37 @@ export class Figures {
   }
 }
 
-/* quelques hardes de cerfs et de chevaux, elles aussi dessinées seulement quand on les regarde */
+/* les hardes de cerfs et de chevaux. Où elles sont et combien il en reste vient de la simulation (peuple.hardes) ;
+   ici on ne fait que les dessiner, les faire paître, fuir devant les chasseurs, et poser la bête abattue. */
 export class Betes {
-  constructor(scene, carte, modeles, graine) {
-    this.scene = scene; this.carte = carte; this.M = modeles; const r = this.r = hasard(graine * 51); this.liste = [];
-    for (let k = 0; k < 14; k++) { let x, z, n = 0; do { x = (r() - .5) * 1600; z = (r() - .5) * 1500 + 80; } while (n++ < 40 && (carte.hauteur(x, z) < .6 || carte.bois(x, z) > .45 || Math.hypot(x - carte.camp.x, z - carte.camp.z) < 45));
-      if (k === 0) { x = carte.camp.x + 34; z = carte.camp.z - 22; }
-      const e = k % 3 === 2 ? "cheval" : "cerf"; for (let i = 0; i < 3 + (k % 3); i++) { const bx = x + (r() - .5) * 14, bz = z + (r() - .5) * 14; this.liste.push({ e, x: bx, z: bz, ox: x, oz: z, cap: r() * 6.3, but: null, t: r() * 20, ech: .85 + r() * .25 }); } }
-    this.dessines = 0;
+  constructor(scene, carte, modeles, peuple) {
+    this.scene = scene; this.carte = carte; this.M = modeles; this.P = peuple; const r = this.r = hasard(peuple.graine * 51 + 9); this.liste = [];
+    peuple.hardes.forEach((h, hi) => { for (let i = 0; i < h.max; i++) this.liste.push({ hi, i, e: h.e, x: h.x + (r() - .5) * 14, z: h.z + (r() - .5) * 14, cap: r() * 6.3, but: null, t: r() * 20, ech: .85 + r() * .25, fuite: 0 }); });
+    this.dessines = 0; this.corps = {};
   }
+  #modele(b) { const M = this.M[b.e], o = clone(M.scene); o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } }); return { o, M }; }
   voir(frustum, cam, dt, vitesse) {
-    this.dessines = 0; const s = this.s ??= new THREE.Sphere(new THREE.Vector3(), 2), C = this.carte;
+    this.dessines = 0; const s = this.s ??= new THREE.Sphere(new THREE.Vector3(), 2), C = this.carte, P = this.P, actives = new Map();
+    for (const H of P.chasses) actives.set(H.k.k, H);
     for (const b of this.liste) {
-      const pas = dt * vitesse; b.t -= pas;
-      if (b.t < 0) { if (b.but) { b.but = null; b.t = 8 + this.r() * 25; } else { const x = b.ox + (this.r() - .5) * 22, z = b.oz + (this.r() - .5) * 22; if (C.hauteur(x, z) > .3) b.but = { x, z }; b.t = 15; } }
-      if (b.but) { const d = Math.hypot(b.but.x - b.x, b.but.z - b.z); if (d < .3) b.t = 0; else { b.x += (b.but.x - b.x) / d * Math.min(.8 * pas, d); b.z += (b.but.z - b.z) / d * Math.min(.8 * pas, d); b.cap = Math.atan2(b.but.x - b.x, b.but.z - b.z); } }
+      const h = P.hardes[b.hi], vivant = b.i < h.n, pas = dt * vitesse; b.t -= pas;
+      if (!vivant) { if (b.o) b.o.visible = false; continue; }
+      const H = actives.get(b.hi);
+      if (H) { let dm = 1e9, q0 = null; for (const q of H.membres) { const d = Math.hypot(q.x - b.x, q.z - b.z); if (d < dm) { dm = d; q0 = q; } }
+        if (dm < 13 && H.fait) { b.fuite = 14; const a = Math.atan2(b.x - q0.x, b.z - q0.z) + (b.i - 2) * .25; b.but = { x: h.x + Math.sin(a) * 60 + (b.i - 2) * 4, z: h.z + Math.cos(a) * 60 }; } }
+      if (b.fuite > 0) { b.fuite -= pas; if (b.fuite <= 0) { b.but = null; b.t = 2; } }
+      if (b.t < 0 && b.fuite <= 0) { if (b.but) { b.but = null; b.t = 8 + this.r() * 25; } else { const x = h.x + (this.r() - .5) * 22, z = h.z + (this.r() - .5) * 22; if (C.hauteur(x, z) > .3) b.but = { x, z }; b.t = 15; } }
+      if (b.but) { const d = Math.hypot(b.but.x - b.x, b.but.z - b.z), v = b.fuite > 0 ? 5.5 : .8; if (d < .3) b.t = 0; else { b.x += (b.but.x - b.x) / d * Math.min(v * pas, d); b.z += (b.but.z - b.z) / d * Math.min(v * pas, d); b.cap = Math.atan2(b.but.x - b.x, b.but.z - b.z); } }
       s.center.set(b.x, C.hauteur(b.x, b.z) + .8, b.z); const vu = frustum.intersectsSphere(s) && s.center.distanceTo(cam.position) < 170;
-      if (vu && !b.o) { const M = this.M[b.e]; b.o = clone(M.scene); b.o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } }); b.mix = new THREE.AnimationMixer(b.o); b.act = {}; M.animations.forEach(a => b.act[a.name] = b.mix.clipAction(a)); b.o.scale.setScalar(b.ech); this.scene.add(b.o); }
+      if (vu && !b.o) { const { o, M } = this.#modele(b); b.o = o; b.mix = new THREE.AnimationMixer(o); b.act = {}; M.animations.forEach(a => b.act[a.name] = b.mix.clipAction(a)); o.scale.setScalar(b.ech); this.scene.add(o); }
       if (!b.o) continue; b.o.visible = vu; if (!vu) continue; this.dessines++;
-      const n = b.but ? (b.act.Marche ? "Marche" : "Attente") : (b.act.Broute && Math.floor(b.t / 6) % 3 ? "Broute" : "Attente");
+      const n = b.fuite > 0 && b.act.Fuite ? "Fuite" : b.but ? (b.act.Marche ? "Marche" : "Attente") : (b.act.Broute && Math.floor(b.t / 6) % 3 ? "Broute" : "Attente");
       if (b.courant !== n && b.act[n]) { b.act[n].reset().play(); if (b.courant) b.act[n].crossFadeFrom(b.act[b.courant], .4, false); b.courant = n; }
-      b.o.position.set(b.x, C.hauteur(b.x, b.z), b.z); b.o.rotation.y = b.cap; b.mix.timeScale = Math.min(vitesse, 3); b.mix.update(dt);
+      b.o.position.set(b.x, C.hauteur(b.x, b.z), b.z); b.o.rotation.y = b.cap; b.mix.timeScale = Math.min(vitesse, 3) * (b.fuite > 0 ? 1.4 : 1); b.mix.update(dt);
     }
+    // la bête abattue, couchée sur le flanc, le temps qu'on la dépèce
+    const tue = P.chasses.find(H => H.tue)?.tue;
+    for (const e of ["cerf", "cheval"]) { let c = this.corps[e]; if (!c && tue?.e === e) { c = this.corps[e] = this.#modele({ e }).o; c.scale.setScalar(.95); this.scene.add(c); } if (!c) continue;
+      c.visible = !!tue && tue.e === e; if (c.visible) { c.position.set(tue.x, C.hauteur(tue.x, tue.z) + .42, tue.z); c.rotation.set(0, tue.x * 3.1, 1.5, "YXZ"); } }
   }
 }

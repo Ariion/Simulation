@@ -8,7 +8,9 @@ import { Carte, DEMI } from "./carte.js";
 import { Peuple, JOUR, TERME } from "./peuple.js";
 import { Paysage, couleurSol } from "./paysage.js";
 import { Figures, Betes, faireTraits } from "./gens.js";
-import { vent } from "./moteur.js";
+import { vent, ventForce } from "./moteur.js";
+import { Ciel } from "./ciel.js";
+import { meteo, ciel as lireCiel, SAISONS, MOTS } from "./meteo.js";
 import { ouvrir, maintenant } from "./monde_memoire.js";
 
 const $ = id => document.getElementById(id), mobile = matchMedia("(max-width:760px)").matches;
@@ -43,7 +45,8 @@ async function charger() {
   peuple ??= new Peuple(carte, graine, faireTraits(graine));
   const paysage = new Paysage(scene, carte, decors, ancres);
   paysage.degages = [{ x: carte.camp.x, z: carte.camp.z, R: 11 }]; if (mobile) paysage.finesse = .75;
-  monde = { carte, peuple, paysage, figures: new Figures(scene, carte, peuple, [h, f, e], nn), betes: new Betes(scene, carte, { cerf, cheval }, graine), fond: dessinerFond(carte), campsVus: 1 };
+  monde = { carte, peuple, paysage, figures: new Figures(scene, carte, peuple, [h, f, e], nn), betes: new Betes(scene, carte, { cerf, cheval }, peuple), fond: dessinerFond(carte), campsVus: 1 };
+  monde.ciel = new Ciel(scene, mobile); paysage.saison = ["printemps", "ete", "automne", "hiver"][peuple.m.saison]; saisonVue = peuple.m.saison;
   await rattraper(); raconter();
   $("go").disabled = false; direMenu(); window.pret = true;
 }
@@ -189,6 +192,7 @@ function descendre(dt) {
 
 /* ---------- le temps et la lumière ---------- */
 const CIELS = [[0, 0x0d152b], [5, 0x141c33], [6.4, 0xd99a78], [8.5, 0xa9c4dc], [17.5, 0xa9c4dc], [19.6, 0xe09360], [21, 0x1b2238], [24, 0x0d152b]].map(([h, c]) => [h, new THREE.Color(c)]);
+let jourLum = 1, saisonVue = -1;
 function eclairer(h) {
   let i = 0; while (CIELS[i + 1][0] < h) i++; const [a, A] = CIELS[i], [b, B] = CIELS[i + 1]; scene.background.copy(A).lerp(B, (h - a) / (b - a)); scene.fog.color.copy(scene.background);
   const el = Math.sin((h - 6) / 14.5 * Math.PI), jour = Math.max(0, Math.min(1, el * 2.6 + .15)), az = (h - 6) / 14.5 * Math.PI, t = ctl.target;
@@ -196,9 +200,10 @@ function eclairer(h) {
   soleil.position.set(t.x + Math.cos(az) * 90, t.y + e * 100, t.z + 45); soleil.target.position.copy(t);
   soleil.color.set(0x8fa6e8).lerp(new THREE.Color(0xffc690), Math.min(1, jour * 2.5)).lerp(new THREE.Color(0xfff2dc), Math.max(0, el)); soleil.intensity = .8 + jour * 1.85;
   hemi.intensity = .95 + jour * .55; hemi.color.set(0x7e94d4).lerp(new THREE.Color(0xcfe0ff), jour);
-  etoiles.material.opacity = 1 - Math.min(1, jour * 2.4); etoiles.position.copy(cam.position); rendu.toneMappingExposure = 1.02;
+  jourLum = jour; etoiles.material.opacity = 1 - Math.min(1, jour * 2.4); etoiles.position.copy(cam.position); rendu.toneMappingExposure = 1.02;
   return jour < .3;
 }
+const GRIS = new THREE.Color(.5, .54, .6), FLASH = new THREE.Color(.85, .88, 1);
 const frustum = new THREE.Frustum(), mx = new THREE.Matrix4();
 let lent = 0, images = 0, ips = 60, mesure = 0;
 let lh = 7;
@@ -210,9 +215,15 @@ function vivre(dt, vite = 1) {
   for (const c of P.camps) if (!c.voyage && !c.degage) { c.degage = true; if (c.id > 1) { paysage.degages.push({ x: c.x, z: c.z, R: 13 }); for (const q of [...paysage.parcelles.values()]) { const x = q.i * 32 - DEMI + 16, z = q.j * 32 - DEMI + 16; if (Math.hypot(x - c.x, z - c.z) < 34) { q.niveau = -1; } } } }
   // à ×100 une journée dure sept secondes : on garde une lumière de matinée pour que ça ne clignote pas
   const cible = vitesse >= 100 ? 10.5 : P.heure, ecart = ((cible - lh + 36) % 24) - 12; lh = Math.abs(ecart) < .6 ? cible : (lh + ecart * Math.min(dt * 3, 1) + 24) % 24;
-  const nuit = eclairer(lh); vent.value += dt;
+  const nuit = eclairer(lh), mt = window.forceMeteo ?? meteo(P.t + P.reste, P.graine), C = monde.ciel; C.suivre(mt, dt);
+  const gris = Math.min(1, C.m.nuage * .55 + C.m.pluie * .35 + C.m.orage * .3 + C.m.brume * .5 + C.m.neige * .3), flash = C.voir(cam, dt, vitesse, jourLum);
+  scene.background.lerp(GRIS.clone().multiplyScalar(.12 + jourLum * .88), gris * .8).lerp(FLASH, flash * .55); scene.fog.color.copy(scene.background);
+  soleil.intensity *= 1 - gris * .78; hemi.intensity = hemi.intensity * (1 - gris * .4) + flash * 5;
+  vent.value += dt * (1 + C.m.vent * 2.4); ventForce.value = .55 + C.m.vent * 1.9;
+  const sais = mt.saison; if (sais !== saisonVue) { saisonVue = sais; paysage.saison = ["printemps", "ete", "automne", "hiver"][sais]; paysage.refaire(); }
+  paysage.sol.emissive.setRGB(C.m.neige * .3 * (.3 + jourLum * .7), C.m.neige * .31 * (.3 + jourLum * .7), C.m.neige * .34 * (.3 + jourLum * .7)); paysage.sol.color.setScalar(1 - C.m.pluie * .3);
   if (etat === "region") piloter(dt);
-  const loin = cam.position.distanceTo(ctl.target); scene.fog.near = 150 + loin * .8; scene.fog.far = 560 + loin * .6;
+  const loin = cam.position.distanceTo(ctl.target), epais = Math.max(C.m.brume * .85, C.m.pluie * .7, C.m.neige * .6, C.m.tempete * .4); scene.fog.near = (150 + loin * .8) * (1 - epais * .92); scene.fog.far = Math.max(60, (560 + loin * .6) * (1 - epais * .8));
   paysage.voir(cam, ctl.target, dt, etat === "region" ? 7 : 22);
   frustum.setFromProjectionMatrix(mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   figures.voir(cam, dt, vitesse, nuit, choisi); betes.voir(frustum, cam, dt, Math.min(vitesse, 8));
@@ -221,7 +232,7 @@ function vivre(dt, vite = 1) {
   const hh = Math.floor(P.heure), mm = String(Math.floor(P.heure % 1 * 6) * 10).padStart(2, "0");
   $("date").textContent = `${dater(P.jour)} · ${hh} h${vitesse >= 100 ? "" : ` ${mm}`}`;
   const att = P.vivants.filter(p => p.grosse && P.jours(p) >= 80).length;
-  $("ciel").textContent = `${P.heure >= 21 || P.heure < 6 ? "La nuit" : P.heure < 10 ? "Le matin" : P.heure < 17 ? "Le jour" : "Le soir"} · ${P.vivants.length} personnes · ${P.camps.filter(c => c.gens.length).length} groupe${P.camps.filter(c => c.gens.length).length > 1 ? "s" : ""}${att ? ` · ${att} grossesse${att > 1 ? "s" : ""}` : ""}`;
+  $("ciel").textContent = `${P.heure >= 21 || P.heure < 6 ? "La nuit" : P.heure < 10 ? "Le matin" : P.heure < 17 ? "Le jour" : "Le soir"} · ${MOTS[P.cat]} · ${SAISONS[mt.saison]} · ${P.vivants.length} personnes · ${P.camps.filter(c => c.gens.length).length} groupe${P.camps.filter(c => c.gens.length).length > 1 ? "s" : ""}${att ? ` · ${att} grossesse${att > 1 ? "s" : ""}` : ""}`;
   if (performance.now() > figee) liste(); fil(); carteEnCoin();
   if (technique) $("technique").textContent = `parcelles dessinées ${paysage.vues} · en mémoire ${paysage.parcelles.size} / ${(DEMI / 16) ** 2} · en attente ${paysage.attente} · habitants dessinés ${figures.dessines}/${P.vivants.length} · bêtes ${betes.dessines}/${betes.liste.length} · ${ips} img/s · ${(rendu.info.render.triangles / 1000 | 0)} k triangles`;
 }
