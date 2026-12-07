@@ -79,8 +79,35 @@ export class Figures {
       m.position.copy(pied); m.scale.set(1, d.length() * 1.12, 1); m.quaternion.setFromUnitVectors(Y, d.normalize()); m.castShadow = true; perches.push(m); }
     perches.sort(() => r() - .5); perches.forEach(m => g.add(m));
     const toit = new THREE.ConeGeometry(1.36, 1.55, 18, 4, true, .5, 6.283 - 1), p = toit.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getX(i) * 17 + p.getY(i) * 23) * .06 + (r() - .5) * .07; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } toit.computeVertexNormals();
-    const t = new THREE.Mesh(toit, feuille); t.position.y = .775; t.castShadow = true; g.add(t);
-    g.position.set(a.x, this.carte.hauteur(a.x, a.z) - .05, a.z); g.userData = { perches, toit: t }; return g;
+    const t = new THREE.Mesh(toit, feuille.clone()); t.position.y = .775; t.castShadow = true; g.add(t);
+    const caillou = this.caillou ??= new THREE.IcosahedronGeometry(.16, 0), gris = this.pierres ??= [0x7d786d, 0x8b8579, 0x6a665e].map(c => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+    for (let i = 0; i < 20; i++) { const t = .75 + i / 20 * (6.283 - 1.5), m = new THREE.Mesh(caillou, gris[i % 3]), R = 1.42 + r() * .12; m.position.set(Math.sin(t) * R, .06, Math.cos(t) * R); m.scale.set(.8 + r() * .7, .55 + r() * .5, .8 + r() * .6); m.rotation.set(r() * 3, r() * 3, 0); m.castShadow = true; g.add(m); }   // le cercle de pierres qui cale les perches
+    const dedans = this.#interieur(r); g.add(dedans); g.scale.setScalar(1.8);
+    g.position.set(a.x, this.carte.hauteur(a.x, a.z) - .05, a.z); g.userData = { perches, toit: t, dedans }; return g;
+  }
+  /* ce qu'il y a dans la hutte : quatre couchages au fond, un petit foyer, des réserves, des outils, des peaux. Visible quand on s'approche. */
+  #interieur(r) {
+    const M = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o }), G = new THREE.Group(), boite = (w, h, d, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.y = ry; m.receiveShadow = m.castShadow = true; return m; };
+    const herbe = M(0x9a9150), peaux = [M(0x6e4a32), M(0x8a6a4a), M(0x4a382c), M(0x9b7a55)], bois = this.bois, pierre = M(0x6f6a62);
+    for (let k = 0; k < 4; k++) { const ph = Math.PI + (k - 1.5) * .75, lit = new THREE.Group(); lit.position.set(Math.sin(ph) * .66, 0, Math.cos(ph) * .66); lit.rotation.y = ph;
+      lit.add(boite(.54, .07, 1.04, herbe, 0, .035, 0), boite(.46, .05, .92, peaux[(k + Math.floor(r() * 4)) % 4], 0, .09, -.02));
+      const oreiller = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .4, 8).rotateZ(Math.PI / 2), peaux[(k + 2) % 4]); oreiller.position.set(0, .15, .4); lit.add(oreiller); G.add(lit); }
+    const foyer = new THREE.Group(); foyer.position.set(0, 0, .12);
+    for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(.07, 0), pierre), a = i / 8 * 6.283; m.position.set(Math.cos(a) * .19, .04, Math.sin(a) * .19); m.rotation.set(i, i * 2, 0); foyer.add(m); }
+    const braise = new THREE.Mesh(new THREE.CircleGeometry(.15, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc23c10 })); braise.position.y = .035; foyer.add(braise); G.add(foyer);
+    // à gauche de l'entrée : le panier de baies, un pot, une outre
+    const panier = new THREE.Mesh(new THREE.CylinderGeometry(.19, .14, .2, 10, 1, true), M(0x8b6b3e, { side: THREE.DoubleSide })); panier.position.set(-.82, .1, .62); G.add(panier);
+    for (let i = 0; i < 14; i++) { const b = new THREE.Mesh(this.gf ??= new THREE.IcosahedronGeometry(.07, 0), this.fruit ??= new THREE.MeshLambertMaterial({ color: 0x8c3b2a })); const a = r() * 6.3, d = Math.sqrt(r()) * .14; b.position.set(-.82 + Math.cos(a) * d, .16 + r() * .05, .62 + Math.sin(a) * d); G.add(b); }
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(.1, .13, .24, 10), M(0x9c6b4a)); pot.position.set(-.55, .12, .9); G.add(pot);
+    const outre = new THREE.Mesh(new THREE.SphereGeometry(.14, 8, 6).scale(1, 1.35, .8), peaux[3]); outre.position.set(-1.0, .16, .25); outre.rotation.z = .5; G.add(outre);
+    // à droite : une dalle avec des silex, des sagaies adossées, un petit tas de bois
+    G.add(boite(.4, .05, .3, pierre, .85, .025, .7, .4));
+    for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(.06, 7, 5).scale(.6, .25, 1.2), M(0x9a9586)); s.position.set(.78 + i * .07, .08, .68 + (i % 2) * .08); s.rotation.y = i * 1.3; G.add(s); }
+    for (let i = 0; i < 2; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.018, .025, 1.6, 5), bois), p = new THREE.Mesh(new THREE.ConeGeometry(.035, .16, 5), M(0x8e8a80)); l.position.set(1.12 + i * .08, .78, .05 + i * .1); l.rotation.z = -.18; p.position.set(1.12 + i * .08 + .15, 1.62, .05 + i * .1); p.rotation.z = -.18; G.add(l, p); }
+    for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.045, .055, .6, 6).rotateZ(Math.PI / 2), bois); b.position.set(-1.0, .05 + Math.floor(i / 3) * .09, -.05 + (i % 3) * .1); G.add(b); }
+    // des peaux qui sèchent, accrochées aux perches du fond
+    for (let i = 0; i < 3; i++) { const a = Math.PI + (i - 1) * .95, p = new THREE.Mesh(new THREE.PlaneGeometry(.45, .7), M(i === 1 ? 0x7b5638 : 0x5e4330, { side: THREE.DoubleSide })); p.position.set(Math.sin(a) * 1.0, 1.0, Math.cos(a) * 1.0); p.rotation.y = a + Math.PI; p.rotation.x = -.12; G.add(p); }
+    G.visible = false; return G;
   }
   #camp(c) {
     const g = new THREE.Group(), r = hasard(c.id * 91), roc = this.roc ??= new THREE.MeshStandardMaterial({ color: 0x6f6a62, roughness: .95, flatShading: true });
@@ -127,7 +154,7 @@ export class Figures {
       }
       if (f?.paquet) { f.paquet.removeFromParent(); f.paquet = null; }
       const h = carte.hauteur(px, pz), d = Math.hypot(px - cam.position.x, h - cam.position.y, pz - cam.position.z), champ = this.#vu(px, h + .8, pz, 1.6);
-      const pres = champ && d < 120 && !p.abri, loin = champ && d >= 120 && d < 900;
+      const dedans = p.abri && Math.hypot(px - cam.position.x, cam.position.y - h - 1, pz - cam.position.z) < 12, pres = champ && d < 120 && (!p.abri || dedans), loin = champ && d >= 120 && d < 900;
       if (pres && !f?.o) { f = { ...f, ...this.#creer(p) }; this.corps.set(p.id, f); }
       if (loin && !f?.pion) { f ??= {}; f.pion = new THREE.Sprite(this.pion); this.scene.add(f.pion); this.corps.set(p.id, f); }
       if (f?.o) { f.o.visible = pres; if (pres) { this.dessines++;
@@ -156,7 +183,9 @@ export class Figures {
       if (!v.pose) { v.pose = true; for (const m of [...v.vivres, ...v.tas]) { m.position.x += c.x; m.position.z += c.z; m.position.y += h; } }
       v.huttes.forEach((H, i) => H.visible = i < c.abris.length);
       c.abris.forEach((a, i) => { let H = v.huttes[i]; if (!H) { H = v.huttes[i] = this.#hutte(a, c.id * 17 + i); H.rotation.y = Math.atan2(c.x - a.x, c.z - a.z); v.g.add(H); }
-        const n = H.userData.perches.length; H.userData.perches.forEach((m, k) => m.visible = k < a.f / .75 * n); H.userData.toit.visible = a.f > .78; H.userData.toit.scale.setScalar(a.f >= 1 ? 1 : .985); });
+        const n = H.userData.perches.length; H.userData.perches.forEach((m, k) => m.visible = k < a.f / .75 * n); H.userData.toit.visible = a.f > .78; H.userData.toit.scale.setScalar(a.f >= 1 ? 1 : .985);
+        const dc = Math.hypot(cam.position.x - a.x, cam.position.y - H.position.y - 1, cam.position.z - a.z), op = Math.min(1, Math.max(.1, (dc - 5) / 7)), T = H.userData.toit;
+        H.userData.dedans.visible = a.f >= 1 && dc < 24; T.material.transparent = op < .99; T.material.opacity = op; T.material.depthWrite = op > .6; T.castShadow = op > .6; });
       v.flammes.visible = !!c.feu; v.lueur.visible = !!c.feu;
       v.flammes.children.forEach((m, i) => { m.scale.set(1 + Math.sin(this.t * 13 + i) * .12, 1 + Math.sin(this.t * 9 + i * 2) * .22 + Math.sin(this.t * 23 + i) * .1, 1 + Math.cos(this.t * 11 + i) * .12); m.rotation.y = this.t * (i + 1) * 1.3; });
       v.lueur.scale.setScalar((nuit ? 3.6 : 1.5) + Math.sin(this.t * 17) * .15); v.lueur.material.opacity = nuit ? .55 : .25;

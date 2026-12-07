@@ -82,12 +82,12 @@ export class Peuple {
       const m = this.porteur(p);
       if (m) { p.x = m.x; p.z = m.z; p.cap = m.cap; p.faim = p.soif = p.fatigue = 0; p.anim = "Attente"; p.quoi = p.camp.voyage ? "porté sur le chemin" : m.anim === "Dormir" ? "dort contre sa mère" : "porté par sa mère"; p.pile.length = 0; m.bebe = p; continue; }
       if (p.bebe && this.porteur(p.bebe) !== p) p.bebe = null;
+      if (p.abri && !(p.grosse?.fin != null) && !(this.heure >= 21 || this.heure < 6) && !MAUVAIS.has(this.cat) && !p.camp.voyage) this.#sortir(p);
       if (p.grosse && this.#grossesse(p, dt)) continue;
       if (p.fin != null && this.#declin(p, dt)) continue;
       p.soif = Math.min(1.4, p.soif + dt / JOUR * 2); p.faim = Math.min(1.4, p.faim + dt / JOUR * (p.sexe === "enfant" ? .95 : p.grosse || p.bebe ? 1.5 : 1.35)); p.fatigue = borne(p.fatigue + dt / JOUR * (p.anim === "Dormir" ? -3.2 : 1.15));
       if (p.camp.voyage) continue;
       const nuit = this.heure >= 21 || this.heure < 6; if (nuit && !p.nuit && !p.versAbri) { p.pile.length = 0; p.camp.reserve += p.porte; p.porte = 0; p.tache = null; } p.nuit = nuit;
-      if (p.abri && !p.grosse && p.fin == null && !nuit && !MAUVAIS.has(this.cat)) p.abri = null;
       if (!p.pile.length) this.#choisir(p);
       const e = p.pile[0]; if (e && e(p, dt)) p.pile.shift();
     }
@@ -185,8 +185,9 @@ export class Peuple {
     const c = p.camp, h = this.heure, r = this.r, P = p.pile, feu = { x: c.x, z: c.z }; p.chasse = null;
     const jg = this.jours(p), lourde = jg > 180, arret = jg > 238;
     if (h >= 21 || h < 6) { const huttes = c.abris.filter(a => a.f >= 1);
-      if (huttes.length) { const a = huttes[p.id % huttes.length], d = Math.max(.1, dist(a, c)), porte = { x: a.x + (c.x - a.x) / d * 1.6, z: a.z + (c.z - a.z) / d * 1.6 };
-        P.push(this.aller(porte, "rentre dans sa hutte"), this.faire("Attente", "se glisse dans la hutte", 1.5, a, q => { q.abri = a; }), this.faire("Dormir", "dort dans la hutte", 25 + r() * 20, a)); return; }
+      if (huttes.length) { const a = huttes[p.id % huttes.length];
+        if (p.abri === a) { P.push(this.faire("Dormir", "dort dans la hutte", 25 + r() * 20, a)); return; }
+        P.push(this.aller(this.porteHutte(c, a), "rentre dans sa hutte"), this.faire("Attente", "se glisse dans la hutte", 1.5, a, q => this.#entrer(q, a)), this.faire("Dormir", "dort dans la hutte", 25 + r() * 20, a)); return; }
       const lit = this.place(c, p, 2.7); P.push(this.aller(lit, "rentre dormir"), this.faire("Dormir", "dort", 25 + r() * 20, feu)); return; }
     if (p.soif > .8 && c.eau) { const b = { x: c.eau.x + (r() - .5) * 3, z: c.eau.z + (r() - .5) * 3 }; if (this.C.hauteur(b.x, b.z) < .05) { b.x = c.eau.x; b.z = c.eau.z; }
       P.push(this.aller(b, "va boire"), this.faire("Boire", "boit", 9, null, q => q.soif = 0)); return; }
@@ -198,9 +199,12 @@ export class Peuple {
       const b = h < 19 && m && r() < .6 && dist(m, c) < 90 ? { x: m.x + (r() - .5) * 4, z: m.z + (r() - .5) * 4 } : this.place(c, p, 2 + r() * 5);
       P.push(this.aller(b, "suit les grands"), this.faire(r() < .3 && p.faim > .3 ? "Cueillette" : "Attente", r() < .5 ? "regarde faire" : "joue", 8 + r() * 14, m)); return; }
     const mauvais = MAUVAIS.has(this.cat);
-    if (mauvais) { const ab = c.abris.find(a => a.f >= 1), froid = this.cat === "neige" || this.m.temp < .3, lieu = ab && !froid ? { x: ab.x + (r() - .5) * 2, z: ab.z + 1.7 } : this.place(c, p, 1.5 + r() * .8);
+    if (mauvais) { const ab = c.abris.find(a => a.f >= 1), froid = this.cat === "neige" || this.m.temp < .3, dedans = !!ab && !froid;
       const mot = { pluie: "s'abrite de la pluie", orage: "se terre pendant l'orage", tempete: "se met à couvert du vent", neige: "se serre près du feu, dans la neige" }[this.cat];
-      P.push(this.aller(lieu, ab && !froid ? "court se mettre à l'abri" : "se serre près du feu"), this.faire("Attente", "", .3, null, q => { if (ab && !froid) q.abri = ab; }), this.faire(froid || this.cat === "orage" ? "Grelotter" : "Attente", mot, 20 + r() * 25, feu)); return; }
+      const anim = dedans ? ["Tailler", "Racler", "Attente"][Math.floor(r() * 3)] : froid || this.cat === "orage" ? "Grelotter" : "Attente", texte = dedans ? (anim === "Tailler" ? "taille le silex à l'abri" : anim === "Racler" ? "racle une peau à l'abri" : mot) : mot;
+      if (dedans && p.abri === ab) { P.push(this.faire(anim, texte, 20 + r() * 25, ab)); return; }
+      const lieu = dedans ? this.porteHutte(c, ab) : this.place(c, p, 1.5 + r() * .8);
+      P.push(this.aller(lieu, dedans ? "court se mettre à l'abri" : "se serre près du feu"), this.faire("Attente", "", .3, null, q => { if (dedans) this.#entrer(q, ab); }), this.faire(anim, texte, 20 + r() * 25, dedans ? ab : feu)); return; }
     if (!p.bebe && !p.grosse && this.#chasser(c, p)) return;
     if (c.eau && c.eau.d < 110 && h >= 7.5 && h < 17 && !p.grosse && (c.reserve < c.gens.length * 4 ? r() < .3 : r() < .13)) { let b = { x: c.eau.x + (r() - .5) * 5, z: c.eau.z + (r() - .5) * 5 }; if (this.C.hauteur(b.x, b.z) < .05) b = { x: c.eau.x, z: c.eau.z }; p.tache = "peche";
       P.push(this.aller(b, "va pêcher au bord de l'eau"), this.faire("Harpon", "guette un poisson", 12 + r() * 10, c.eau), this.faire("Attraper", "tente de saisir un poisson", 6, c.eau, q => { if (this.r() < .55) q.porte = 2.2; }),
@@ -231,6 +235,11 @@ export class Peuple {
       if (MAUVAIS.has(nouveau)) for (const c of this.camps) if (!c.voyage) for (const p of c.gens) if (p.chasse || /^(cueille|bois|peche|chasse)$/.test(p.tache ?? "")) this.#abandonner(p); }
     if (MAUVAIS.has(this.cat) && this.cat !== "neige") for (const c of this.camps) if (c.feu && !c.voyage && c.gens.length && this.r() < (this.cat === "pluie" ? .006 : .02)) { c.feu = 0; this.noter(`La ${this.cat === "pluie" ? "pluie" : "tempête"} éteint le feu du camp ${c.id}.`, c); }
   }
+  /* la place de chacun dans sa hutte (mêmes mesures que le dessin : rayon 1,35 fois 1,8) */
+  interieur(c, a, k) { const th = Math.atan2(c.x - a.x, c.z - a.z), ph = Math.PI + (k - 1.5) * .75, lx = Math.sin(ph) * 1.19, lz = Math.cos(ph) * 1.19; return { x: a.x + lx * Math.cos(th) + lz * Math.sin(th), z: a.z - lx * Math.sin(th) + lz * Math.cos(th) }; }
+  porteHutte(c, a) { const d = Math.max(.1, dist(a, c)); return { x: a.x + (c.x - a.x) / d * 2.9, z: a.z + (c.z - a.z) / d * 2.9 }; }
+  #entrer(p, a) { const c = p.camp, k = Math.floor(p.id / Math.max(1, c.abris.filter(b => b.f >= 1).length)) % 4, s = this.interieur(c, a, k); p.abri = a; p.x = p.ax = s.x; p.z = p.az = s.z; }
+  #sortir(p) { const a = p.abri, c = p.camp, s = this.porteHutte(c, a); p.abri = null; p.x = p.ax = s.x; p.z = p.az = s.z; }
   #abandonner(p) { const c = p.camp; if (p.porte) { c.reserve += p.porte; p.porte = 0; } p.pile.length = 0; p.tache = null; p.chasse = null; }
   /* une expédition de chasse : on traque, on se poste, on lance ; si la bête tombe, on la dépèce et on la rapporte */
   #chasser(c, p) {
@@ -266,7 +275,7 @@ export class Peuple {
       for (const q of vivants) q.pile.push(this.faire("Attente", "regarde le troupeau s'enfuir", 7, k), this.aller(this.place(c, q, 1.9), "rentre bredouille"), this.faire("Attente", "reprend son souffle", 1, feu, w => { w.chasse = null; w.tache = null; }));
     }
   }
-  #abri(c) { for (let k = 0; k < 20; k++) { const a = this.r() * 6.3, q = { x: c.x + Math.cos(a) * 6, z: c.z + Math.sin(a) * 6, f: 0 }; if (this.C.hauteur(q.x, q.z) > .5 && c.abris.every(o => dist(o, q) > 4)) { c.abris.push(q); return q; } } return null; }
+  #abri(c) { for (let k = 0; k < 20; k++) { const a = this.r() * 6.3, q = { x: c.x + Math.cos(a) * 8, z: c.z + Math.sin(a) * 8, f: 0 }; if (this.C.hauteur(q.x, q.z) > .5 && c.abris.every(o => dist(o, q) > 7)) { c.abris.push(q); return q; } } return null; }
 
   /* chaque matin : la faim, la promiscuité, les disputes et la curiosité font leur œuvre */
   #matin() {

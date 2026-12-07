@@ -231,8 +231,9 @@ function vivre(dt, vite = 1) {
   lent += dt; if (lent < .2) return; lent = 0;
   const hh = Math.floor(P.heure), mm = String(Math.floor(P.heure % 1 * 6) * 10).padStart(2, "0");
   $("date").textContent = `${dater(P.jour)} · ${hh} h${vitesse >= 100 ? "" : ` ${mm}`}`;
+  $("age").textContent = `−${(400000 - Math.floor((P.jour - 1) / 360)).toLocaleString("fr-FR")} ans · il y a ${(400000 - Math.floor((P.jour - 1) / 360)).toLocaleString("fr-FR")} ans`;
   const att = P.vivants.filter(p => p.grosse && P.jours(p) >= 80).length;
-  $("ciel").textContent = `${P.heure >= 21 || P.heure < 6 ? "La nuit" : P.heure < 10 ? "Le matin" : P.heure < 17 ? "Le jour" : "Le soir"} · ${MOTS[P.cat]} · ${SAISONS[mt.saison]} · ${P.vivants.length} personnes · ${P.camps.filter(c => c.gens.length).length} groupe${P.camps.filter(c => c.gens.length).length > 1 ? "s" : ""}${att ? ` · ${att} grossesse${att > 1 ? "s" : ""}` : ""}`;
+  $("ciel").textContent = `${P.heure >= 21 || P.heure < 6 ? "La nuit" : P.heure < 10 ? "Le matin" : P.heure < 17 ? "Le jour" : "Le soir"} · ${MOTS[P.cat]} · ${Math.round(-10 + mt.temp * 34)} °C · vent ${Math.round(mt.vent * 70)} km/h · ${SAISONS[mt.saison]} · ${P.vivants.length} personnes · ${P.camps.filter(c => c.gens.length).length} groupe${P.camps.filter(c => c.gens.length).length > 1 ? "s" : ""}${att ? ` · ${att} grossesse${att > 1 ? "s" : ""}` : ""}`;
   if (performance.now() > figee) liste(); fil(); carteEnCoin();
   if (technique) $("technique").textContent = `parcelles dessinées ${paysage.vues} · en mémoire ${paysage.parcelles.size} / ${(DEMI / 16) ** 2} · en attente ${paysage.attente} · habitants dessinés ${figures.dessines}/${P.vivants.length} · bêtes ${betes.dessines}/${betes.liste.length} · ${ips} img/s · ${(rendu.info.render.triangles / 1000 | 0)} k triangles`;
 }
@@ -273,3 +274,4 @@ window.voir = (i, d, y = .5) => { const c = monde.peuple.camps.filter(c => c.gen
 window.info = () => ({ etat, jour: monde.peuple.jour, h: monde.peuple.heure, vues: monde.paysage.vues, mem: monde.paysage.parcelles.size, att: monde.paysage.attente, tri: rendu.info.render.triangles, appels: rendu.info.render.calls, camps: monde.peuple.camps.filter(c => c.gens.length).map(c => c.gens.length + (c.voyage ? "v" : "")) });
 charger().catch(e => { console.error(e); $("go").textContent = "Chargement impossible"; });
 image();
+window.vue = (tx, ty, tz, cx, cy, cz) => { choisi = null; glisse = null; ctl.target.set(tx, ty, tz); cam.position.set(cx, cy, cz); };
