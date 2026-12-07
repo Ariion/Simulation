@@ -20,7 +20,7 @@ jobs:
         run: |
           git config user.name "le-monde"
           git config user.email "le-monde@users.noreply.github.com"
-          git add etat.json
+          git add etat.json etat_ardeche.json
           git diff --cached --quiet || (git commit -m "Un nouveau jour" && git pull --rebase && git push)
       - name: Le site est-il activé ?
         id: site

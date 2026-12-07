@@ -68,20 +68,42 @@ button:focus-visible{outline:2px solid #ffd49a;outline-offset:2px}
 @media(max-width:700px){#go{letter-spacing:.08em;padding:18px 28px;font-size:14px;white-space:nowrap}#apercu{top:auto;bottom:300px}#retrouve{top:30%}}
 #histoire-go{pointer-events:auto;margin-top:14px;padding:12px 26px;letter-spacing:.12em;text-transform:uppercase;font-size:13px;border-color:#7ea8e888}#histoire-go:hover{background:#7ea8e8;color:#07101f}
 .petit{margin:-6px 0 0;font-size:11px;opacity:.6}
+
+/* les mondes */
+#mondes-menu{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;pointer-events:auto;width:min(620px,94vw)}
+.monde-b{pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:2px;flex:1 1 240px;max-width:300px;box-sizing:border-box;padding:16px 18px;border:1px solid #e8b06a;background:linear-gradient(#e8b06a24,#e8b06a0a);box-shadow:0 0 0 5px #e8b06a0f,0 0 34px #e8913a33;border-radius:18px}
+.monde-b b{font-weight:400;font-size:clamp(16px,2vw,20px);letter-spacing:.2em;text-transform:uppercase}
+.monde-b span{font-size:12px;opacity:.8;letter-spacing:.04em}.monde-b small{font-size:11px;color:#e8b06a;letter-spacing:.06em}
+.monde-b:hover:not(:disabled){background:#e8b06a;color:#1b1007}.monde-b:hover:not(:disabled) small{color:#4a2a08}.monde-b:disabled{opacity:.5;cursor:wait}
+#nouvelles-go{pointer-events:auto;padding:10px 22px;letter-spacing:.12em;text-transform:uppercase;font-size:12px;border-color:#e8b06a88}
+#mondes-bar{margin-bottom:6px}#mondes-bar button{padding:3px 11px;font-size:12px}
+#nouvelles{position:fixed;inset:0;z-index:8;background:#05070bdd;backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box}
+#nouvelles .panneau{position:relative;width:min(1000px,100%);max-height:100%;overflow:auto;background:#12100ff5;border:1px solid #e8b06a55;border-radius:18px;padding:20px 22px;box-sizing:border-box}
+#nouvelles h2{margin:0 0 14px;font-weight:400;letter-spacing:.16em;text-transform:uppercase;font-size:15px;color:#e8b06a}
+#nouvelles-x{position:absolute;right:14px;top:14px}
+#nouvelles-liste{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.cm{border:1px solid #f1e8d822;border-radius:14px;padding:14px 16px;background:#1a1613}
+.cm h3{margin:0;font-weight:400;font-size:20px;letter-spacing:.06em}.cm .ou{opacity:.7;font-size:12px;margin:2px 0 10px}
+.cm .chiffres{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.cm .chiffres div{background:#ffffff0d;border-radius:9px;padding:6px 8px}
+.cm .chiffres b{display:block;font-weight:400;font-size:20px;color:#f4d6a8}.cm .chiffres span{font-size:11px;opacity:.65}
+.cm ul{margin:8px 0;padding:0;list-style:none;font-size:12.5px}.cm li{margin:4px 0;opacity:.88}.cm li b{font-weight:400;color:#e8b06a;margin-right:6px}
+.cm .sup{font-size:12px;opacity:.85;margin:6px 0}.cm button{margin-top:6px}
 </style></head><body>
 <div id="etiquettes"></div>
 <div id="menu">
-  <header><h1>LE MONDE</h1><p class="date">Il y a 400 000 ans</p></header>
-  <div class="bas"><button id="go" disabled>Préparation…</button><p class="mot">Tu n'interviens pas. Tu regardes.</p><p id="etat"></p><button id="histoire-go">L'Histoire du jour</button><p class="petit">Des centaines de milliers d'années en 24 heures. Nouvelle à minuit.</p></div>
+  <header><h1>LE MONDE</h1><p class="date">Des mondes qui vivent, en ce moment</p></header>
+  <div class="bas"><div id="mondes-menu"></div><button id="nouvelles-go">Nouvelles de tous</button><p class="mot">Tu n'interviens pas. Tu regardes.</p><p id="etat"></p><button id="histoire-go">L'Histoire du jour</button><p class="petit">Des centaines de milliers d'années en 24 heures. Nouvelle à minuit.</p></div>
 </div>
 <div id="jeu" hidden>
   <div id="temps" class="bloc"><strong id="date">Jour 1</strong><small id="age" style="color:#e8b06a;letter-spacing:.06em"></small><small id="ciel"></small>
+    <div class="r" id="mondes-bar"></div>
     <div class="r" id="vit"><button data-v="1" aria-pressed="true">● En direct</button><button data-v="8">×8</button><button data-v="40">×40</button><button data-v="100">×100</button></div></div>
   <div id="droite" class="bloc"><canvas id="carte" width="392" height="392" aria-label="Carte de la région"></canvas><div id="qui"></div></div>
   <div id="fil" class="bloc"></div>
-  <div id="bas"><button id="libre">Vue d'ensemble</button><button id="tech" aria-pressed="false">Voir ce qui est affiché</button><button id="retour">Menu</button><span id="technique" hidden></span></div>
+  <div id="bas"><button id="libre">Vue d'ensemble</button><button id="nouvelles-bas">Nouvelles de tous</button><button id="tech" aria-pressed="false">Voir ce qui est affiché</button><button id="retour">Menu</button><span id="technique" hidden></span></div>
   <div id="aide"></div>
 </div>
+<div id="nouvelles" hidden><div class="panneau"><button id="nouvelles-x" aria-label="Fermer">Fermer</button><h2>Comment vont-ils tous ?</h2><div id="nouvelles-liste"></div></div></div>
 <div id="brume"></div>
 <div id="absence" role="status" hidden></div>
 <div id="retrouve" role="status" hidden></div>

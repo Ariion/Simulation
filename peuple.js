@@ -12,9 +12,9 @@ const borne = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), dist = (a, b) =>
 const CASE = 64;
 
 export class Peuple {
-  constructor(carte, graine, traits, memoire) {
-    this.C = carte; this.graine = graine; this.traits = traits; this.reste = 0; if (memoire) { this.reprendre(memoire); return; }
-    this.r = hasard(graine * 131 + 17); this.t = JOUR * (7 / 24); this.journal = []; this.gens = []; this.camps = []; this.cases = new Map(); this.jourVu = 1; this.cat = "clair"; this.chasses = []; this.#hardes(); this.m = meteo(this.t, graine);
+  constructor(carte, graine, traits, memoire, opts = {}) {
+    this.C = carte; this.graine = graine; this.traits = traits; this.reste = 0; this.opts = opts; this.climat = opts.ciel ?? null; if (memoire) { this.reprendre(memoire); return; }
+    this.r = hasard(graine * 131 + 17); this.t = JOUR * (7 / 24); this.journal = []; this.gens = []; this.camps = []; this.cases = new Map(); this.jourVu = 1; this.cat = "clair"; this.chasses = []; this.#hardes(); this.m = meteo(this.t, graine, this.climat);
     const c = this.#camp(carte.camp); c.feu = 1; c.reserve = 26; c.bois = 6; c.abris = [{ x: c.x - 4.2, z: c.z + 1.5, f: 1 }];
     const A = (g, sexe) => this.#naitre(c, sexe, traits(g, sexe));
     const h = [0, 1, 2, 3].map(i => A(i, "homme")), f = [4, 5, 6].map(i => A(i, "femme"));
@@ -227,7 +227,7 @@ export class Peuple {
   }
   /* le temps change : on le dit, on rentre, parfois le feu s'éteint */
   #climat() {
-    const m = this.m = meteo(this.t, this.graine), nouveau = ciel(m, this.cat);
+    const m = this.m = meteo(this.t, this.graine, this.climat), nouveau = ciel(m, this.cat);
     if (nouveau !== this.cat) { const avant = this.cat; this.cat = nouveau;
       const ou = this.camps.filter(c => c.gens.length).sort((a, b) => b.gens.length - a.gens.length)[0];
       const dit = { pluie: "La pluie se met à tomber.", orage: "L'orage éclate. Tous courent se mettre à l'abri.", tempete: "Une tempête se lève : le vent arrache des branches.", neige: "Il commence à neiger." }[nouveau];
@@ -385,7 +385,7 @@ export class Peuple {
       p.camp = this.camps[p.camp - 1]; p.couple = qui(p.couple); p.nourrice = qui(p.nourrice); p.abri = p.abri == null || p.abri < 0 ? null : p.camp.abris[p.abri];
       if (p.grosse) p.grosse.pere = this.gens[p.grosse.pere]; p.camp.reserve += p.porte || 0; p.porte = 0; }
     for (const p of this.gens) { const q = this.porteur(p); if (q) q.bebe = p; }
-    this.cat = m.ciel ?? "clair"; this.chasses = []; this.#hardes(m.hardes); this.m = meteo(m.t, this.graine);
+    this.cat = m.ciel ?? "clair"; this.chasses = []; this.#hardes(m.hardes); this.m = meteo(m.t, this.graine, this.climat);
     for (const [k, s] of m.cases) { const [i, j] = k.split(",").map(Number); this.case_(i, j).stock = s; }
   }
 }

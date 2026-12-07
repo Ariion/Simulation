@@ -10,12 +10,14 @@ import { DEMI, lisse } from "./carte.js";
 const C = 32, N = DEMI * 2 / C, V3 = THREE.Vector3;
 const COL = Object.fromEntries(Object.entries({ herbe: 0x68813a, pre: 0x8d9448, sousbois: 0x41552a, sable: 0xb7a477, vase: 0x6d6044, roche: 0x8b857a, fond: 0x3b4a3c }).map(([k, v]) => [k, new THREE.Color(v)]));
 
+const COL2 = Object.fromEntries(Object.entries({ sec: 0x9d9156, rouge: 0x97583a, calcaire: 0xd2cab6, galet: 0xc7c0aa }).map(([k, v]) => [k, new THREE.Color(v)]));
 export function couleurSol(carte, x, z, h, pente, out) {
   const b = carte.bois(x, z), n = fbm(x * .05, 3, z * .05, carte.g + 5);
   out.copy(COL.herbe).lerp(COL.pre, lisse(-.1, .35, n)).lerp(COL.sousbois, lisse(.25, .8, b));
   out.lerp(COL.roche, lisse(.55, .85, pente) + lisse(24, 40, h) * .6);
   out.lerp(COL.vase, 1 - lisse(.25, .75, h)); out.lerp(COL.sable, (1 - lisse(30, 110, z - carte.cote(x))) * (1 - lisse(1.4, 2.4, h)));
   out.lerp(COL.fond, 1 - lisse(-1.1, .02, h));
+  carte.teinte?.(out, x, z, h, pente, COL2);
   const k = 1 + fbm(x * .31, 8, z * .31, carte.g) * .16; return out.multiplyScalar(k);
 }
 
@@ -27,14 +29,17 @@ export class Paysage {
       for (let k = 0; k < 5200; k++) { const v = r() < .5 ? 40 + r() * 60 : 150 + r() * 80, u = r() * 256, w = r() * 256, a = r() * 6.3, l = 2 + r() * 7; x.strokeStyle = `rgba(${v},${v},${v},${.25 + r() * .45})`; x.lineWidth = .8 + r() * 1.6;
         for (const du of [-256, 0, 256]) for (const dw of [-256, 0, 256]) { x.beginPath(); x.moveTo(u + du, w + dw); x.lineTo(u + du + Math.cos(a) * l, w + dw + Math.sin(a) * l); x.stroke(); } } }
     const tg = new THREE.CanvasTexture(grain); tg.wrapS = tg.wrapT = THREE.RepeatWrapping; tg.anisotropy = 4;
-    this.sol.onBeforeCompile = s => { s.uniforms.tG = { value: tg };
+    this.uCave = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }; this.uNC = { value: 0 };
+    this.sol.onBeforeCompile = s => { s.uniforms.tG = { value: tg }; s.uniforms.uCave = this.uCave; s.uniforms.uNC = this.uNC;
       s.vertexShader = "varying vec2 vSol;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vSol = (modelMatrix * vec4(position,1.)).xz;");
-      s.fragmentShader = "uniform sampler2D tG; varying vec2 vSol;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb *= (.35 + 1.3*texture2D(tG, vSol*.19).r) * (.5 + texture2D(tG, vSol.yx*.031).r) * (.72 + .56*texture2D(tG, vSol*.0057).r);"); };
+      s.fragmentShader = "uniform sampler2D tG; uniform vec4 uCave[4]; uniform int uNC; varying vec2 vSol;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n for (int i = 0; i < 4; i++) { if (i < uNC && distance(vSol, uCave[i].xy) < uCave[i].z) discard; }\n diffuseColor.rgb *= (.35 + 1.3*texture2D(tG, vSol*.19).r) * (.5 + texture2D(tG, vSol.yx*.031).r) * (.72 + .56*texture2D(tG, vSol*.0057).r);"); };
     this.cone = new THREE.ConeGeometry(1, 3.4, 6, 1).translate(0, 2.2, 0); this.boule = new THREE.IcosahedronGeometry(1.35, 0).scale(1, 1.15, 1).translate(0, 2.2, 0);
     this.loin = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     this.finesse = 1; this.frustum = new THREE.Frustum(); this.M = new THREE.Matrix4(); this.boite = new THREE.Box3(); this.t = 0;
     this.#fond(); this.#eau();
   }
+  /* la coupe : le terrain disparaît au-dessus de la galerie qu'on regarde (liste de cercles x, z, rayon) */
+  coupe(cercles) { cercles.slice(0, 4).forEach((c, i) => this.uCave.value[i].set(c.x, c.z, c.r, 0)); this.uNC.value = Math.min(4, cercles.length); }
   #fond() {
     const n = 256, g = new THREE.PlaneGeometry(DEMI * 2, DEMI * 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = this.carte.hauteur(x, z), b = this.carte.bois(x, z);
@@ -57,7 +62,7 @@ export class Paysage {
     const libre = (x, z) => !this.degages?.some(d => Math.hypot(x - d.x, z - d.z) < d.R);
     const jeter = (n, fn) => { for (let k = 0; k < n; k++) { const x = x0 + r() * C, z = z0 + r() * C, u = r(), rot = r() * 6.3, e = r(), gr = Math.floor(r() * 1e6); const h = carte.hauteur(x, z), o = fn(x, z, h, u, e); if (o && libre(x, z)) liste.push({ x, y: h - .04, z, rot, ech: .85 + e * .35, graine: gr, ...o }); } };
     // les arbres sont les mêmes à toutes les distances : seule leur finesse change
-    jeter(21, (x, z, h, u) => { if (h < .55 || h > 34 || u > carte.bois(x, z) * .95 + .025) return null; const v = fbm(x * .018, 21, z * .018, carte.g); return { nom: h > 13 || v > .22 ? "pin" : v < -.2 ? "bouleau" : u < .04 ? "noisetier" : "chene" }; });
+    jeter(21, (x, z, h, u) => { if (h < .55 || h > (carte.hmax ?? 34) || u > carte.bois(x, z) * .95 + .025) return null; if (carte.arbre) return { nom: carte.arbre(x, z, h, u) }; const v = fbm(x * .018, 21, z * .018, carte.g); return { nom: h > 13 || v > .22 ? "pin" : v < -.2 ? "bouleau" : u < .04 ? "noisetier" : "chene" }; });
     if (niveau >= 2) { if (niveau === 2) { for (const o of liste) loin.push(o); return { liste: [], loin }; } }
     jeter(5, (x, z, h, u) => h > .3 && u < .12 + lisse(10, 30, h) * .4 ? { nom: ["rocher_rond", "rocher_bloc", "rocher_dalle"][Math.floor(u * 97) % 3], ech: .45 + u * 1.2 } : null);
     if (niveau === 1) return { liste, loin };

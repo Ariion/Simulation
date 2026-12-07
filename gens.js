@@ -153,12 +153,12 @@ export class Figures {
         if (f?.pion) f.pion.visible = false; const e = this.noms.get(p.id); if (e) e.hidden = true; continue;
       }
       if (f?.paquet) { f.paquet.removeFromParent(); f.paquet = null; }
-      const h = carte.hauteur(px, pz), d = Math.hypot(px - cam.position.x, h - cam.position.y, pz - cam.position.z), champ = this.#vu(px, h + .8, pz, 1.6);
+      const h = carte.sol(px, pz), d = Math.hypot(px - cam.position.x, h - cam.position.y, pz - cam.position.z), champ = this.#vu(px, h + .8, pz, 1.6);
       const dedans = p.abri && Math.hypot(px - cam.position.x, cam.position.y - h - 1, pz - cam.position.z) < 12, pres = champ && d < 120 && (!p.abri || dedans), loin = champ && d >= 120 && d < 900;
       if (pres && !f?.o) { f = { ...f, ...this.#creer(p) }; this.corps.set(p.id, f); }
       if (loin && !f?.pion) { f ??= {}; f.pion = new THREE.Sprite(this.pion); this.scene.add(f.pion); this.corps.set(p.id, f); }
       if (f?.o) { f.o.visible = pres; if (pres) { this.dessines++;
-          const q = f.o.position, saut = Math.hypot(q.x - px, q.z - pz) > 3, k = saut ? 1 : Math.min(dt * 12, 1); q.x += (px - q.x) * k; q.z += (pz - q.z) * k; q.y = Math.max(carte.hauteur(q.x, q.z), -.5);
+          const q = f.o.position, saut = Math.hypot(q.x - px, q.z - pz) > 3, k = saut ? 1 : Math.min(dt * 12, 1); q.x += (px - q.x) * k; q.z += (pz - q.z) * k; q.y = Math.max(carte.sol(q.x, q.z), -.5);
           const a = Math.atan2(Math.sin(p.cap - f.o.rotation.y), Math.cos(p.cap - f.o.rotation.y)); f.o.rotation.y += a * Math.min(dt * 8, 1);
           const act = this.#jouer(f, !p.bebe ? p.anim : /^(Attente|Choyer)$/.test(p.anim) ? "Bercer" : p.anim === "Porter" ? "Marche" : p.anim); act.timeScale = Math.min(vitesse, 3); f.mix.update(dt);
           f.o.scale.setScalar((1 + p.genes.grandeur) * gr); const v = P.ventre(p); for (const [t, i] of f.ventres) t[i] = v * 1.2;

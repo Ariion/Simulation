@@ -73,6 +73,15 @@ export class Espace {
     for (let i = 0; i < 70; i++) { const a = i / 70 * 6.283 + r() * .1, s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, opacity: .07 + r() * .1, color: i % 5 ? 0xaab8e8 : 0xe8c9a8, blending: THREE.AdditiveBlending, depthWrite: false }));
       s.position.set(Math.cos(a), (r() - .5) * .09, Math.sin(a)).applyQuaternion(q).multiplyScalar(140); s.scale.setScalar(22 + r() * 34); this.scene.add(s); }
   }
+  /* tourne le globe vers une autre région (net : tout de suite) */
+  viser(lat, lon, net) {
+    this.cible = direction(lat, lon); if (this.p >= 0) return;
+    if (net || !this.terre) { this.d.copy(this.cible); this.#poser(); }
+  }
+  #poser() {
+    this.soleil.copy(this.d).applyAxisAngle(new THREE.Vector3(0, 1, 0), .85).add(new THREE.Vector3(0, -.12, 0)).normalize();
+    if (!this.repere) return; this.repere.position.copy(this.d).multiplyScalar(1.004); this.repere.lookAt(this.d.clone().multiplyScalar(2));
+  }
   taille(w, h) { this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.large = w / h; }
   plonger() { if (this.p < 0) { this.p = 0; this.depart = this.cam.position.clone(); this.vise0 = this.vise.clone(); this.haut0 = this.cam.up.clone(); } }
   /* renvoie l'avancement de la plongée (-1 tant qu'on est au menu) */
@@ -83,6 +92,7 @@ export class Espace {
     const la = this.t * .016 + 1.9; this.lune.position.set(Math.cos(la) * 4.4, .9 + Math.sin(la * .7) * .3, Math.sin(la) * 4.4);
     const Y = new THREE.Vector3(0, 1, 0), etroit = this.large < 1;
     if (this.p < 0) {                                                   // au menu : on tourne lentement autour
+      if (this.cible && this.d.distanceTo(this.cible) > .0005) { this.d.lerp(this.cible, 1 - Math.exp(-dt * 2.4)).normalize(); this.#poser(); }
       const dist = etroit ? 6.1 : 4.6, balance = Math.sin(this.t * .07) * .32 - .12;
       this.cam.position.copy(this.d).applyAxisAngle(Y, balance).add(new THREE.Vector3(0, -.2, 0)).normalize().multiplyScalar(dist);
       this.vise = new THREE.Vector3(0, etroit ? .02 : .04, 0); this.cam.up.set(0, 1, 0); this.cam.lookAt(this.vise); this.repere.visible = true; return -1;
