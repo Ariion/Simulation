@@ -152,9 +152,14 @@ export class Dur {
         const [riche, pauvre] = (a.peaux ?? 0) + (a.cuirs ?? 0) > (b.peaux ?? 0) + (b.cuirs ?? 0) ? [a, b] : [b, a], don = Math.min(1.5, riche.peaux ?? 0), arme = Math.min(1.2, pauvre.lances ?? 0);
         if (don + arme > .3) { riche.peaux -= don; pauvre.peaux = (pauvre.peaux ?? 0) + don; pauvre.lances -= arme; riche.lances = (riche.lances ?? 0) + arme; T.troc++; e.rel[kk] = Math.min(1, rel + .12);
           P.noter(`Les camps ${a.id} et ${b.id} échangent : ${don > .3 ? "des peaux" : "des vivres"} contre ${arme > .3 ? "des lances taillées" : "du silex"}.`, a); continue; } }
-      if (rel > .3 && r() < .25) { T.fetes++; e.rel[kk] = Math.min(1, rel + .08); e.savoir.fumee = Math.min(1, e.savoir.fumee + .01); e.savoir.lance = Math.min(1, e.savoir.lance + .01);
+      if (rel > .3 && r() < .4) { T.fetes++; e.rel[kk] = Math.min(1, rel + .08); e.savoir.fumee = Math.min(1, e.savoir.fumee + .01); e.savoir.lance = Math.min(1, e.savoir.lance + .01);
         for (const c of [a, b]) for (const p of c.gens) p.faim = Math.max(0, p.faim - .15);
-        P.noter(`Fête commune entre les camps ${a.id} et ${b.id} : on mange ensemble, on se montre les gestes, des jeunes se regardent.`, a); }
+        const libre = (c, s) => c.gens.filter(p => p.sexe === s && !p.couple && !p.grosse && P.age(p) >= 15 && P.age(p) < 38 && !p.bebe);
+        let mar = null; for (const [x, y] of r() < .5 ? [[a, b], [b, a]] : [[b, a], [a, b]]) { const h = libre(x, "homme"), f = libre(y, "femme"); const hh = h.find(u => f.some(w => !u.parents?.some(q => w.parents?.includes(q)))); if (hh) { const ww = f.find(w => !hh.parents?.some(q => w.parents?.includes(q))); if (ww) { mar = [hh, ww, x, y]; break; } } }
+        if (mar) { const [h, w, x, y] = mar, suite = [w, ...y.gens.filter(k => k.sexe === "enfant" && (k.nourrice ?? k.parents?.[1]) === w && P.age(k) < 6)];
+          y.gens = y.gens.filter(k => !suite.includes(k)); x.gens.push(...suite); for (const k of suite) { k.camp = x; k.pile.length = 0; k.tache = null; k.abri = null; k.versAbri = false; } h.couple = w; w.couple = h; T.mariages = (T.mariages ?? 0) + 1; e.rel[kk] = Math.min(1, (e.rel[kk] ?? rel) + .15);
+          P.noter(`Mariage entre deux groupes : ${w.nom} quitte le camp ${y.id} pour vivre avec ${h.nom} au camp ${x.id}. Les deux familles sont maintenant liées.`, x); }
+        else P.noter(`Fête commune entre les camps ${a.id} et ${b.id} : on mange ensemble, on se montre les gestes, des jeunes se regardent.`, a); }
       else if (ta !== tb && rel >= -.2) e.rel[kk] = Math.min(1, rel + .02);
     }
   }
@@ -172,7 +177,7 @@ export class Dur {
       if (froid && (c.peaux ?? 0) < c.gens.length * .3) q *= 1.15;
       if (p.bl > P.jour) { const soin = c.gens.some(o => o !== p && o.sexe !== "enfant" && !(o.bl > P.jour)); q += .003 * (soin ? .25 : 1.2) * (froid ? 1.4 : 1); if (soin) e.soins += 0; }
       q *= (froid ? (c.abris.some(h => h.f >= 1) || c.grotte != null ? 1.5 : 2.6) : 1) * (p.faim > .8 ? 2.2 : 1) * (c.reserve < c.gens.length * 1.5 ? 1.5 : 1) * (c.feu || c.voyage ? 1 : 1.4) * (c.gens.length > 14 ? 1.25 : 1);
-      if (r() < q) { const cause = a < 1 ? (froid ? "froid" : "petit") : froid && p.faim <= .8 ? "froid" : p.faim > .8 ? "faim" : r() < .5 ? "fievre" : "plaie"; this.mort(p, cause); }
+      q = Math.min(q, (a < 5 ? .00055 : .00007) * 3.2 + (p.bl > P.jour ? .004 : 0)); if (r() < q) { const cause = a < 1 ? (froid ? "froid" : "petit") : froid && p.faim <= .8 ? "froid" : p.faim > .8 ? "faim" : r() < .5 ? "fievre" : "plaie"; this.mort(p, cause); }
     }
     // des étrangers arrivent : la région compte d'autres groupes, et les jeunes vont chercher un conjoint ailleurs
     const n = P.vivants.length; const seuil = P.opts.grand ? 36 : 28; if (n < seuil && !P.camps.some(c => c.voyage) && r() < .0045 * (seuil - n) / 10) {
@@ -223,7 +228,7 @@ export class Dur {
     if (g) L.push(`${g} grotte${g > 1 ? "s" : ""} où l'hiver s'est bien passé`);
     if (e.arrives) L.push(`${e.arrives} étranger${e.arrives > 1 ? "s" : ""} venu${e.arrives > 1 ? "s" : ""} d'autres groupes`);
     if (e.charognes) L.push(`${e.charognes} carcasse${e.charognes > 1 ? "s" : ""} disputée${e.charognes > 1 ? "s" : ""} aux fauves · ${e.soins} blessé${e.soins > 1 ? "s" : ""} soigné${e.soins > 1 ? "s" : ""} · ${e.lieux.length} lieu${e.lieux.length > 1 ? "x" : ""} bon${e.lieux.length > 1 ? "s" : ""} à retrouver`);
-    { const T = e.tribus; if (T.troc + T.guerres + T.fetes + T.querelles) L.push(`Entre groupes : ${T.troc} troc${T.troc > 1 ? "s" : ""}, ${T.fetes} fête${T.fetes > 1 ? "s" : ""}, ${T.guerres} affrontement${T.guerres > 1 ? "s" : ""} · ${T.querelles} dispute${T.querelles > 1 ? "s" : ""} dont ${T.scissions} rupture${T.scissions > 1 ? "s" : ""}`); }
+    { const T = e.tribus; if (T.troc + T.guerres + T.fetes + T.querelles) L.push(`Entre groupes : ${T.troc} troc${T.troc > 1 ? "s" : ""}, ${T.fetes} fête${T.fetes > 1 ? "s" : ""}, ${T.guerres} affrontement${T.guerres > 1 ? "s" : ""} · ${T.querelles} dispute${T.querelles > 1 ? "s" : ""} dont ${T.scissions} rupture${T.scissions > 1 ? "s" : ""} · ${T.mariages ?? 0} mariage${(T.mariages ?? 0) > 1 ? "s" : ""} entre groupes`); }
     if (b.crues) L.push(`${b.crues} crue${b.crues > 1 ? "s" : ""} subie${b.crues > 1 ? "s" : ""}`);
     return L;
   }
