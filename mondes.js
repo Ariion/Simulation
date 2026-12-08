@@ -7,7 +7,7 @@ export const MONDES = {
   normandie: {
     id: "normandie", nom: "Normandie", sous: "la vallée, au bord de l'eau", an0: 400000, graine: 4127, genese: 1796410236000, version: 2,
     fichier: "etat.json", doc: "monde/g4127", cle: "monde.direct.2.4127", vu: "monde.vu.4127", terre: { lat: 49.2, lon: -.3 },
-    dur: false, carte: g => new Carte(g),
+    dur: true, carte: g => new Carte(g),
     ciel: { orage: 1, chaleur: 0 },
   },
   ardeche: {

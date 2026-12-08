@@ -29,6 +29,7 @@ export function faireTraits(graine) {
     return { genes: g, nom: /^(le|la) /.test(mot) ? `${base} ${mot.replace(/^(le|la) /, "")}` : `${base} ${mot}` }; };
   // ceux qui naissent ensuite : le tirage dépend de leur numéro, pas de ce qui est encore en mémoire
   f.nouveau = (i, parents, gens) => { const g = naitre(hasard(graine * 13 + 5 + i * 977), "enfant", parents); return { genes: g, nom: nommer(g, i, new Set(gens.filter(p => !p.mort).map(p => p.nom))) }; };
+  f.etranger = (i, sexe, gens) => { const g = murir(naitre(hasard(graine * 13 + 5 + i * 977), "enfant"), sexe); return { genes: g, nom: nommer(g, i, new Set(gens.filter(p => !p.mort).map(p => p.nom))) }; };
   f.adulte = (p, gens) => { const g = murir(p.genes, p.sexe); return { genes: g, nom: nommer(g, p.id, new Set(gens.filter(q => q !== p && !q.mort).map(q => q.nom))) }; };
   return f;
 }
