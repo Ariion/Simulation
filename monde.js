@@ -10,6 +10,8 @@ import { Peuple, JOUR, TERME } from "./peuple.js";
 import { Paysage, couleurSol } from "./paysage.js";
 import { Grottes } from "./grottes.js";
 import { Figures, Betes, faireTraits } from "./gens.js";
+import { Faune, ESPECES } from "./faune.js";
+import { Sons } from "./sons.js";
 import { vent, ventForce } from "./moteur.js";
 import { Ciel } from "./ciel.js";
 import { meteo, ciel as lireCiel, SAISONS, MOTS } from "./meteo.js";
@@ -24,7 +26,7 @@ document.body.prepend(rendu.domElement);
 
 const espace = new Espace(rendu); espace.taille(innerWidth, innerHeight);
 let etat = "menu", monde = null, vitesse = 1, choisi = null, plongee = 0, technique = false;
-const mondes = {};                       // tous les mondes qui vivent : { cfg, carte, peuple, memoire, avance, rattrape, … }
+const sons = new Sons(), mondes = {};                       // tous les mondes qui vivent : { cfg, carte, peuple, memoire, avance, rattrape, … }
 let assets = null, actif = "normandie";  // actif : le monde qu'on regarde
 const opts = cfg => ({ dur: cfg.dur, ciel: cfg.ciel });
 
@@ -46,8 +48,8 @@ Object.assign(ctl, { enableDamping: true, dampingFactor: .12, minDistance: 4, ma
 async function charger() {
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
   const noms = ["homme_jeu", "femme_jeu", "enfant_jeu", "cerf", "cheval", "nouveaune"];
-  const [decors, ancres, h, f, e, cerf, cheval, nn] = await Promise.all([L.loadAsync("decors.wasm"), fetch("ancres.json").then(r => r.json()), ...noms.map(n => L.loadAsync(n + ".wasm")), espace.pret]);
-  assets = { decors, ancres, modeles: [h, f, e], nn, betes: { cerf, cheval }, loader: L };
+  const [decors, ancres, h, f, e, cerf, cheval, nn, , ...fa] = await Promise.all([L.loadAsync("decors.wasm"), fetch("ancres.json").then(r => r.json()), ...noms.map(n => L.loadAsync(n + ".wasm")), espace.pret, ...ESPECES.map(n => L.loadAsync("f_" + n + ".wasm"))]);
+  assets = { decors, ancres, modeles: [h, f, e], nn, betes: { cerf, cheval }, faune: Object.fromEntries(ESPECES.map((n, i) => [n, fa[i]])), loader: L };
   for (const id of ORDRE) {
     const cfg = MONDES[id], carte = cfg.carte(cfg.graine), memoire = await ouvrir(cfg);
     let peuple = null; if (memoire.etat) try { peuple = new Peuple(carte, cfg.graine, faireTraits(cfg.graine), memoire.etat, opts(cfg)); } catch (e) { console.warn("sauvegarde illisible", id, e); }
@@ -67,15 +69,15 @@ async function monter(id) {
   monde = W; actif = id; nouvelleScene(); lh = 7; ancienne = ""; choisi = null; glisse = null; saisonVue = -1;
   const { carte, peuple } = W;
   const paysage = new Paysage(scene, carte, assets.decors, assets.ancres);
-  paysage.degages = (carte.camps2 ?? [carte.camp]).map(c => ({ x: c.x, z: c.z, R: 11 })); if (mobile) paysage.finesse = .75;
-  Object.assign(W, { paysage, figures: new Figures(scene, carte, peuple, assets.modeles, assets.nn), betes: new Betes(scene, carte, assets.betes, peuple), fond: dessinerFond(carte), campsVus: 1 });
+  paysage.degages = (carte.camps2 ?? [carte.camp]).map(c => ({ x: c.x, z: c.z, R: 11 })).concat(carte.grottes()[0]?.galerie ? carte.grottes().flatMap(g => [{ x: g.ex, z: g.ez, R: 7 }, ...g.galerie.slice(1, 5).map(p => ({ x: p.x, z: p.z, R: 4.5 })), { x: g.chambre.x, z: g.chambre.z, R: g.chambre.R + 3.5 }, ...g.galerie.slice(5, 7).map(p => ({ x: p.x, z: p.z, R: p.w + 3 }))]) : []); if (mobile) paysage.finesse = .75;
+  Object.assign(W, { paysage, figures: new Figures(scene, carte, peuple, assets.modeles, assets.nn), betes: new Betes(scene, carte, assets.betes, peuple), faune: peuple.dur ? new Faune(scene, carte, assets.faune, peuple) : null, fond: dessinerFond(carte), campsVus: 1 });
   W.grottes = new Grottes(scene, carte); W.ciel = new Ciel(scene, mobile); paysage.saison = ["printemps", "ete", "automne", "hiver"][peuple.m.saison]; saisonVue = peuple.m.saison;
   try { localStorage.setItem("monde.dernier", id); } catch { /* sans importance */ }
   raconter(W); majMondes();
 }
 function demonter(W) {
   scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); });
-  for (const k of ["paysage", "figures", "betes", "grottes", "ciel", "fond"]) delete W[k];
+  for (const k of ["paysage", "figures", "betes", "faune", "grottes", "ciel", "fond"]) delete W[k];
 }
 
 /* ---------- le monde suit l'horloge réelle ---------- */
@@ -232,12 +234,13 @@ function dessinerNouvelles() {
   }
   q.parentNode.scrollTop = haut;
 }
+const majSon = () => $("son").textContent = sons.muet ? "Son coupé" : "Son"; $("son").onclick = () => { try { sons.demarrer(); } catch (e) { console.warn("son", e); } sons.regler(!sons.muet); majSon(); }; majSon();
 $("nouvelles-go").onclick = nouvelles; $("nouvelles-bas").onclick = nouvelles; $("nouvelles-x").onclick = () => $("nouvelles").hidden = true;
 let entrant = false;
 async function entrer(id) {
   if (etat !== "menu" || entrant) return; entrant = true; document.querySelectorAll(".monde-b").forEach(b => b.disabled = true);
   try { if (id !== actif) await monter(id); else await rattraper(monde, true); } catch (e) { console.error(e); entrant = false; document.querySelectorAll(".monde-b").forEach(b => b.disabled = false); return; }
-  espace.viser(MONDES[id].terre.lat, MONDES[id].terre.lon, true); etat = "plongee"; plongee = 0; espace.plonger(); $("menu").classList.add("parti");
+  espace.viser(MONDES[id].terre.lat, MONDES[id].terre.lon, true); try { sons.demarrer(); } catch (e) { console.warn("son", e); } etat = "plongee"; plongee = 0; espace.plonger(); $("menu").classList.add("parti");
 }
 /* changer de monde sans repasser par le menu */
 async function changer(id) {
@@ -293,13 +296,13 @@ function vivre(dt, vite = 1) {
   scene.background.lerp(GRIS.clone().multiplyScalar(.12 + jourLum * .88), gris * .8).lerp(FLASH, flash * .55); scene.fog.color.copy(scene.background);
   soleil.intensity *= 1 - gris * .78; hemi.intensity = hemi.intensity * (1 - gris * .4) + flash * 5;
   vent.value += dt * (1 + C.m.vent * 2.4); ventForce.value = .55 + C.m.vent * 1.9;
-  monde.grottes?.voir(cam); const sais = mt.saison; if (sais !== saisonVue) { saisonVue = sais; paysage.saison = ["printemps", "ete", "automne", "hiver"][sais]; paysage.refaire(); }
+  monde.grottes?.voir(cam, paysage, P); const sais = mt.saison; if (sais !== saisonVue) { saisonVue = sais; paysage.saison = ["printemps", "ete", "automne", "hiver"][sais]; paysage.refaire(); }
   paysage.sol.emissive.setRGB(C.m.neige * .3 * (.3 + jourLum * .7), C.m.neige * .31 * (.3 + jourLum * .7), C.m.neige * .34 * (.3 + jourLum * .7)); paysage.sol.color.setScalar(1 - C.m.pluie * .3);
   if (etat === "region") piloter(dt);
   const loin = cam.position.distanceTo(ctl.target), epais = Math.max(C.m.brume * .85, C.m.pluie * .7, C.m.neige * .6, C.m.tempete * .4); scene.fog.near = (150 + loin * .8) * (1 - epais * .92); scene.fog.far = Math.max(60, (560 + loin * .6) * (1 - epais * .8));
   paysage.voir(cam, ctl.target, dt, etat === "region" ? 7 : 22);
   frustum.setFromProjectionMatrix(mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-  figures.voir(cam, dt, vitesse, nuit, choisi); betes.voir(frustum, cam, dt, Math.min(vitesse, 8));
+  figures.voir(cam, dt, vitesse, nuit, choisi); betes.voir(frustum, cam, dt, Math.min(vitesse, 8)); monde.faune?.voir(frustum, cam, dt, Math.min(vitesse, 8)); try { sons.voir(dt, { cam, monde, mt: C.m, heure: lh }); } catch (e) { sons.muet = true; console.warn("son coupé", e); }
   if (etat !== "region") return;
   lent += dt; if (lent < .2) return; lent = 0;
   const hh = Math.floor(P.heure), mm = String(Math.floor(P.heure % 1 * 6) * 10).padStart(2, "0");

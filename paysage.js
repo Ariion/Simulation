@@ -29,17 +29,17 @@ export class Paysage {
       for (let k = 0; k < 5200; k++) { const v = r() < .5 ? 40 + r() * 60 : 150 + r() * 80, u = r() * 256, w = r() * 256, a = r() * 6.3, l = 2 + r() * 7; x.strokeStyle = `rgba(${v},${v},${v},${.25 + r() * .45})`; x.lineWidth = .8 + r() * 1.6;
         for (const du of [-256, 0, 256]) for (const dw of [-256, 0, 256]) { x.beginPath(); x.moveTo(u + du, w + dw); x.lineTo(u + du + Math.cos(a) * l, w + dw + Math.sin(a) * l); x.stroke(); } } }
     const tg = new THREE.CanvasTexture(grain); tg.wrapS = tg.wrapT = THREE.RepeatWrapping; tg.anisotropy = 4;
-    this.uCave = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }; this.uNC = { value: 0 };
+    this.uCave = { value: [0,1,2,3,4,5,6,7,8,9,10,11,12,13].map(() => new THREE.Vector4(0, 0, 0, 0)) }; this.uNC = { value: 0 };
     this.sol.onBeforeCompile = s => { s.uniforms.tG = { value: tg }; s.uniforms.uCave = this.uCave; s.uniforms.uNC = this.uNC;
       s.vertexShader = "varying vec2 vSol;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vSol = (modelMatrix * vec4(position,1.)).xz;");
-      s.fragmentShader = "uniform sampler2D tG; uniform vec4 uCave[4]; uniform int uNC; varying vec2 vSol;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n for (int i = 0; i < 4; i++) { if (i < uNC && distance(vSol, uCave[i].xy) < uCave[i].z) discard; }\n diffuseColor.rgb *= (.35 + 1.3*texture2D(tG, vSol*.19).r) * (.5 + texture2D(tG, vSol.yx*.031).r) * (.72 + .56*texture2D(tG, vSol*.0057).r);"); };
+      s.fragmentShader = "uniform sampler2D tG; uniform vec4 uCave[14]; uniform int uNC; varying vec2 vSol;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n for (int i = 0; i < 14; i++) { if (i < uNC && distance(vSol, uCave[i].xy) < uCave[i].z) discard; }\n diffuseColor.rgb *= (.35 + 1.3*texture2D(tG, vSol*.19).r) * (.5 + texture2D(tG, vSol.yx*.031).r) * (.72 + .56*texture2D(tG, vSol*.0057).r);"); };
     this.cone = new THREE.ConeGeometry(1, 3.4, 6, 1).translate(0, 2.2, 0); this.boule = new THREE.IcosahedronGeometry(1.35, 0).scale(1, 1.15, 1).translate(0, 2.2, 0);
     this.loin = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
     this.finesse = 1; this.frustum = new THREE.Frustum(); this.M = new THREE.Matrix4(); this.boite = new THREE.Box3(); this.t = 0;
     this.#fond(); this.#eau();
   }
   /* la coupe : le terrain disparaît au-dessus de la galerie qu'on regarde (liste de cercles x, z, rayon) */
-  coupe(cercles) { cercles.slice(0, 4).forEach((c, i) => this.uCave.value[i].set(c.x, c.z, c.r, 0)); this.uNC.value = Math.min(4, cercles.length); }
+  coupe(cercles, ouvert = false) { if (this.eauMesh) this.eauMesh.visible = !ouvert; cercles.slice(0, 14).forEach((c, i) => this.uCave.value[i].set(c.x, c.z, c.r, 0)); this.uNC.value = Math.min(14, cercles.length); }
   #fond() {
     const n = 256, g = new THREE.PlaneGeometry(DEMI * 2, DEMI * 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = this.carte.hauteur(x, z), b = this.carte.bois(x, z);
@@ -55,7 +55,7 @@ export class Paysage {
       s.vertexShader = "varying vec3 vM;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vM = (modelMatrix * vec4(position,1.)).xyz;");
       s.fragmentShader = "uniform float uT; varying vec3 vM;\n" + s.fragmentShader.replace("#include <normal_fragment_maps>",
         "#include <normal_fragment_maps>\n vec2 q = vM.xz; float a = sin(q.x*1.7+uT*1.3)+sin(q.y*2.3-uT*1.1)+sin((q.x+q.y)*.9+uT*.7); float b = cos(q.y*1.9+uT)+cos((q.x-q.y)*2.7-uT*1.6); float f = 1.-smoothstep(40.,220.,length(vM-cameraPosition)); normal = normalize(normal + (viewMatrix*vec4(a*.025*f,0.,b*.03*f,0.)).xyz);"); };
-    const e = new THREE.Mesh(new THREE.PlaneGeometry(10400, 10400).rotateX(-Math.PI / 2), m); e.position.y = -.02; e.receiveShadow = true; this.scene.add(e);
+    const e = new THREE.Mesh(new THREE.PlaneGeometry(10400, 10400).rotateX(-Math.PI / 2), m); e.position.y = -.02; e.receiveShadow = true; this.scene.add(e); this.eauMesh = e;
   }
   #semis(i, j, niveau) {
     const { carte } = this, r = hasard((i * 73856093) ^ (j * 19349663) ^ (carte.g * 83492791)), x0 = i * C - DEMI, z0 = j * C - DEMI, liste = [], loin = [];

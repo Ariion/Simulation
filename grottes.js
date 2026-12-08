@@ -1,7 +1,7 @@
 /* Les grottes et abris sous roche : un dôme de calcaire ouvert vers l'aval, des blocs autour, un sol de peaux au fond.
    Leur place vient de la carte (carte.grottes()), la même pour tous. */
 import * as THREE from "three";
-export class Grottes {
+export class GrottesDome {
   constructor(scene, carte) {
     this.carte = carte; this.liste = [];
     const clair = new THREE.MeshLambertMaterial({ color: 0xa8a191, flatShading: true }), sombre = new THREE.MeshLambertMaterial({ color: 0x3a342b, flatShading: true, side: THREE.BackSide }),
@@ -25,3 +25,61 @@ export class Grottes {
   }
   voir(cam) { this.carte.grottes().forEach((g, i) => { const G = this.liste[i]; G.visible = Math.hypot(g.x - cam.position.x, g.z - cam.position.z) < 700; }); }
 }
+
+/* ---------- l'Ardèche : de vraies galeries. Une façade de roche, un tube qui s'enfonce dans la colline, une salle au fond.
+   Le terrain, lui, est un simple relief : on y perce une bouche, et si l'on s'approche on ouvre la colline en tranchée pour voir dedans. */
+const bruit = (x, y, z) => Math.sin(x * 2.9 + y * 1.7) * Math.cos(z * 2.3 - x * 1.1) * .5 + Math.sin(z * 5.1 + y * 3.3) * .25;
+export class GrottesArdeche {
+  constructor(scene, carte) {
+    this.carte = carte; this.liste = []; this.scene = scene;
+    const voute = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.BackSide }), sol = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      roche = [0xa49c8a, 0xb7b09d, 0x908a7a].map(c => new THREE.MeshLambertMaterial({ color: c, flatShading: true })), peaux = [0x6e4a32, 0x8a6a4a, 0x4a382c].map(c => new THREE.MeshLambertMaterial({ color: c })), herbe = new THREE.MeshLambertMaterial({ color: 0x7a6a3c }),
+      conc = new THREE.MeshLambertMaterial({ color: 0xb8b09c, flatShading: true }), os = new THREE.MeshLambertMaterial({ color: 0xcfc7b0, flatShading: true });
+    this.lampes = [0, 1].map(() => { const l = new THREE.PointLight(0xff9a45, 0, 18, 1.5); scene.add(l); return l; });
+    carte.grottes().forEach((gr, i) => {
+      const G = new THREE.Group(), E = gr.galerie, N = E.length; let sd = i * 7 + 3; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      // le tube : des anneaux le long de la galerie, vus de l'intérieur seulement
+      const M = 14, pos = [], col = [], idx = [], fl = [], fcol = [], fidx = [];
+      E.forEach((p, k) => {
+        const a = E[Math.min(k + 1, N - 1)], b = E[Math.max(k - 1, 0)]; let tx = a.x - b.x, tz = a.z - b.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; const nx = -tz, nz = tx, sombre = .95 - .55 * (k / (N - 1));
+        for (let m = 0; m <= M; m++) { const t = m / M, px = -Math.cos(Math.PI * t) * p.w * (k >= 5 ? 1 + .12 * Math.sin(t * 9 + k) : 1), py = Math.pow(Math.sin(Math.PI * t), .75) * p.haut, br = bruit(p.x + px, p.y + py, p.z) * .22;
+          pos.push(p.x + nx * (px + br), p.y + py + br * .5, p.z + nz * (px + br)); const c = sombre * (.8 + .4 * bruit(m, k, i)); col.push(.62 * c, .57 * c, .5 * c); }
+        for (const sg of [-2, -1, 0, 1, 2]) { const ext = Math.abs(sg) === 2, w = sg === 0 ? 0 : ext ? p.w + 1.4 : p.w * .98; fl.push(p.x + nx * Math.sign(sg) * w, p.y + (ext ? -.2 : .02 + (sg === 0 ? .03 : 0)), p.z + nz * Math.sign(sg) * w); const c = sombre * (.8 + .2 * bruit(k, sg, i)); if (ext) fcol.push(.14 * c, .12 * c, .1 * c); else fcol.push(.40 * c, .32 * c, .24 * c); }
+      });
+      for (let k = 0; k < N - 1; k++) for (let m = 0; m < M; m++) { const a = k * (M + 1) + m, b = a + 1, c = a + M + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+      for (let k = 0; k < N - 1; k++) for (let m = 0; m < 4; m++) { const a = k * 5 + m, b = a + 1, c = a + 5, d = c + 1; fidx.push(a, c, b, b, c, d); }
+      const g1 = new THREE.BufferGeometry(); g1.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g1.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g1.setIndex(idx); g1.computeVertexNormals();
+      const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(fl, 3)); g2.setAttribute("color", new THREE.Float32BufferAttribute(fcol, 3)); g2.setIndex(fidx); g2.computeVertexNormals();
+      G.add(new THREE.Mesh(g1, voute), new THREE.Mesh(g2, sol));
+      // la salle du fond : un dôme vu de l'intérieur, un sol de terre, des concrétions
+      const C = gr.chambre, R = C.R, dome = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), dp = dome.attributes.position, dc = [];
+      for (let k = 0; k < dp.count; k++) { const x = dp.getX(k), y = dp.getY(k), z = dp.getZ(k), f = 1 + bruit(x * 4, y * 4, z * 4) * .12; dp.setXYZ(k, x * R * 1.12 * f, y * 4.6 * f, z * R * 1.12 * f); const c = .34 + .12 * bruit(k, 1, i); dc.push(.62 * c, .56 * c, .5 * c); }
+      dome.setAttribute("color", new THREE.Float32BufferAttribute(dc, 3)); dome.computeVertexNormals(); const d = new THREE.Mesh(dome, voute); d.position.set(C.x, C.y, C.z); G.add(d);
+      const disque = new THREE.CircleGeometry(R + 1.6, 20); disque.rotateX(-Math.PI / 2); const dcol = []; for (let k = 0; k < disque.attributes.position.count; k++) dcol.push(.16, .13, .1); disque.setAttribute("color", new THREE.Float32BufferAttribute(dcol, 3)); const dm = new THREE.Mesh(disque, sol); dm.position.set(C.x, C.y + .04, C.z); G.add(dm);
+      for (let k = 0; k < 14; k++) { const a = r() * 6.3, q = R * (.3 + r() * .75), h = .5 + r() * 1.3, cone = new THREE.Mesh(new THREE.ConeGeometry(.12 + r() * .16, h, 5), conc); cone.position.set(C.x + Math.cos(a) * q, C.y + 4.0 * (1 - (q / (R * 1.12)) ** 2) - h * .5, C.z + Math.sin(a) * q); cone.rotation.x = Math.PI; G.add(cone); }
+      for (let k = 0; k < 7; k++) { const a = r() * 6.3, q = R * (.4 + r() * .6), h = .3 + r() * .9, cone = new THREE.Mesh(new THREE.ConeGeometry(.12 + r() * .14, h, 5), conc); cone.position.set(C.x + Math.cos(a) * q, C.y + h * .5, C.z + Math.sin(a) * q); G.add(cone); }
+      // les couchages, et parfois les os de ce qui a vécu là avant
+      for (let k = 0; k < 7; k++) { const q = carte.couchage(i, k), L = new THREE.Group(); L.position.set(q.x, C.y + .07, q.z); L.rotation.y = Math.atan2(gr.cap.x, gr.cap.z) + (k - 3) * .45;
+        const a = new THREE.Mesh(new THREE.BoxGeometry(.7, .06, 1.35), herbe), b = new THREE.Mesh(new THREE.BoxGeometry(.6, .05, 1.2), peaux[k % 3]); b.position.y = .06; L.add(a, b); G.add(L); }
+      // la façade : deux piliers, un linteau, des blocs éboulés autour de la bouche
+      const p0 = E[0], tx = E[1].x - p0.x, tz = E[1].z - p0.z, l = Math.hypot(tx, tz) || 1, nx = -tz / l, nz = tx / l;
+      for (const sg of [-1, 1]) { const x = p0.x + nx * sg * (p0.w + .75), z = p0.z + nz * sg * (p0.w + .75), m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 0), roche[1]); m.position.set(x, carte.hauteur(x, z) + .9, z); m.scale.set(.95, 1.7, 1); m.rotation.set(sg, 2, 0); m.castShadow = true; G.add(m); }
+      const lin = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3, 0), roche[0]); lin.position.set(p0.x + tx / l * .4, p0.y + p0.haut + .5, p0.z + tz / l * .4); lin.scale.set(1.9, .55, 1.1); lin.rotation.y = Math.atan2(nx, nz); lin.castShadow = true; G.add(lin);
+      for (let k = 0; k < 9; k++) { const a = r() * 6.3, q = 2.2 + r() * 3.4, x = p0.x - tx / l * 1.5 + Math.cos(a) * q, z = p0.z - tz / l * 1.5 + Math.sin(a) * q, m = new THREE.Mesh(new THREE.IcosahedronGeometry(.4 + r() * .7, 0), roche[k % 3]); m.position.set(x, carte.hauteur(x, z) + .15, z); m.scale.y = .55 + r() * .5; m.rotation.set(r() * 3, r() * 3, 0); m.castShadow = true; G.add(m); }
+      G.visible = false; scene.add(G); this.liste.push(G);
+    });
+  }
+  /* à chaque image : on n'affiche que les grottes proches, on perce leur bouche, on ouvre la colline si l'on s'approche, on allume le feu */
+  voir(cam, paysage, P) {
+    const gs = this.carte.grottes(), cercles = []; let proche = -1, dm = 1e9; const t = performance.now() / 1000;
+    gs.forEach((g, i) => { const d = Math.hypot(g.ex - cam.position.x, g.ez - cam.position.z), G = this.liste[i]; G.visible = d < 520;
+      if (d < 160 && cercles.length < 8) { cercles.push({ x: g.galerie[0].x, z: g.galerie[0].z, r: g.galerie[0].w + .75 }, { x: g.galerie[1].x, z: g.galerie[1].z, r: g.galerie[1].w + .6 }); }
+      if (d < dm) { dm = d; proche = i; } });
+    if (proche >= 0 && dm < 46) { const E = gs[proche].galerie; E.forEach((p, k) => { if (k > 1) cercles.push({ x: p.x, z: p.z, r: p.w + (k >= 5 ? .9 : .55) }); }); }
+    paysage.coupe(cercles, proche >= 0 && dm < 46);
+    // le feu du camp qui dort là
+    let n = 0; for (const c of P.camps) if (c.grotte != null && c.gens.length && c.feu && n < 2) { const g = gs[c.grotte], C = g.chambre, d = Math.hypot(C.x - cam.position.x, C.z - cam.position.z); if (d > 140) continue; const L = this.lampes[n++]; L.position.set(C.x, C.y + 1.1, C.z); L.intensity = 38 * (1 + .12 * Math.sin(t * 13 + c.id) + .08 * Math.sin(t * 7.3)); }
+    for (; n < 2; n++) this.lampes[n].intensity = 0;
+  }
+}
+export class Grottes { constructor(scene, carte) { return carte.grottes()[0]?.galerie ? new GrottesArdeche(scene, carte) : new GrottesDome(scene, carte); } }

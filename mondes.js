@@ -11,7 +11,7 @@ export const MONDES = {
     ciel: { orage: 1, chaleur: 0 },
   },
   ardeche: {
-    id: "ardeche", nom: "Ardèche", sous: "plateau calcaire, gorges et grottes", an0: 320000, graine: 3077, genese: 1796730000000, version: 1,
+    id: "ardeche", nom: "Ardèche", sous: "plateau calcaire, gorges et grottes", an0: 320000, graine: 3077, genese: 1796645793000, version: 1,
     fichier: "etat_ardeche.json", doc: "monde/ardeche", cle: "monde.direct.1.ardeche", vu: "monde.vu.ardeche", terre: { lat: 44.32, lon: 4.42 },
     dur: true, carte: g => new CarteArdeche(g),
     ciel: { orage: 1.9, chaleur: .08 },
