@@ -27,7 +27,7 @@ document.body.prepend(rendu.domElement);
 const espace = new Espace(rendu); espace.taille(innerWidth, innerHeight);
 let etat = "menu", monde = null, vitesse = 1, choisi = null, plongee = 0, technique = false;
 const sons = new Sons(), mondes = {};                       // tous les mondes qui vivent : { cfg, carte, peuple, memoire, avance, rattrape, … }
-let assets = null, actif = "normandie";  // actif : le monde qu'on regarde
+let assets = null, actif = "causses";  // actif : le monde qu'on regarde
 const opts = cfg => ({ dur: cfg.dur, ciel: cfg.ciel, grand: cfg.grand });
 
 /* ---------- la région : une scène par monde ---------- */
@@ -57,7 +57,7 @@ async function charger() {
     mondes[id] = { cfg, carte, peuple, memoire, avance: null, rattrape: false };
   }
   let voulu = (location.hash.slice(1) || params.get("monde") || ""); try { voulu ||= localStorage.getItem("monde.dernier") || ""; } catch { /* sans importance */ }
-  actif = mondes[voulu] ? voulu : "normandie"; monde = mondes[actif];
+  actif = mondes[voulu] ? voulu : "causses"; monde = mondes[actif];
   await monter(actif);
   faireMenu(); direMenu(); window.pret = true;
   for (const id of ORDRE) if (id !== actif) rattraper(mondes[id]);
@@ -249,7 +249,7 @@ async function changer(id) {
   arriver();
 }
 function majMondes() {
-  const bar = $("mondes-bar"); if (!bar) return; bar.textContent = "";
+  const bar = $("mondes-bar"); if (!bar) return; bar.textContent = ""; if (ORDRE.length < 2) return;
   for (const id of ORDRE) { const b = document.createElement("button"); b.textContent = MONDES[id].nom; b.setAttribute("aria-pressed", id === actif); b.onclick = () => changer(id); bar.append(b); }
 }
 function arriver() {

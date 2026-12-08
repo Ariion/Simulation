@@ -27,6 +27,7 @@ Les mondes sont décrits dans `mondes.js`. Changer la `genese` d'un monde efface
 - `sons.js` les sons, fabriqués à la volée
 GitHub peut mettre en pause les tâches planifiées d'un dépôt public après 60 jours sans activité : un bouton « Enable » dans l'onglet Actions les relance.
 
+> Seul Les Causses est gardé ; Normandie et Ardèche sont dans l'historique git.
 ## Mise à jour : tribus, grande bande, vitesses
 - Troisième monde, **Les Causses** : une bande de 46 personnes qui commence unie. Les tensions montent avec le nombre et la faim, puis une partie part fonder son groupe (parfois en rupture, ce qui crée une tribu rivale).
 - Entre groupes proches : troc (peaux, lances), fêtes communes, affrontements de territoire quand la faim et la rancune montent.
