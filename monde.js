@@ -28,7 +28,7 @@ const espace = new Espace(rendu); espace.taille(innerWidth, innerHeight);
 let etat = "menu", monde = null, vitesse = 1, choisi = null, plongee = 0, technique = false;
 const sons = new Sons(), mondes = {};                       // tous les mondes qui vivent : { cfg, carte, peuple, memoire, avance, rattrape, … }
 let assets = null, actif = "normandie";  // actif : le monde qu'on regarde
-const opts = cfg => ({ dur: cfg.dur, ciel: cfg.ciel });
+const opts = cfg => ({ dur: cfg.dur, ciel: cfg.ciel, grand: cfg.grand });
 
 /* ---------- la région : une scène par monde ---------- */
 const cam = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, .3, 6000);

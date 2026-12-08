@@ -3,7 +3,7 @@ import { faireTraits } from "../gens.js";
 import { MONDES, ORDRE } from "../mondes.js";
 const J = +process.argv[2] || 700;
 for (const id of ORDRE) {
-  const cfg = MONDES[id], g = cfg.graine, C = cfg.carte(g), o = { dur: cfg.dur, ciel: cfg.ciel }, N = m => new Peuple(C, g, faireTraits(g), m, o);
+  const cfg = MONDES[id], g = cfg.graine, C = cfg.carte(g), o = { dur: cfg.dur, ciel: cfg.ciel, grand: cfg.grand }, N = m => new Peuple(C, g, faireTraits(g), m, o);
   const A = N(); A.jusqua(JOUR * 100 + 13.5); const mil = JSON.stringify(A.borne); A.jusqua(JOUR * J + 333);
   const B = N(); for (let t = 210; t < JOUR * J + 333; t += 97.3) B.jusqua(t); B.jusqua(JOUR * J + 333);
   const D = N(JSON.parse(mil)); D.jusqua(JOUR * J + 333);

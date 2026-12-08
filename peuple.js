@@ -17,6 +17,7 @@ export class Peuple {
     this.C = carte; this.graine = graine; this.traits = traits; this.reste = 0; this.opts = opts; this.climat = opts.ciel ?? null; this.dur = opts.dur ? new Dur(this) : null; if (memoire) { this.reprendre(memoire); return; }
     this.r = hasard(graine * 131 + 17); this.t = JOUR * (7 / 24); this.journal = []; this.gens = []; this.camps = []; this.cases = new Map(); this.jourVu = 1; this.cat = "clair"; this.chasses = []; this.#hardes(); this.m = meteo(this.t, graine, this.climat);
     const c = this.#camp(carte.camp); c.feu = 1; c.reserve = 26; c.bois = 6; c.abris = [{ x: c.x - 4.2, z: c.z + 1.5, f: 1 }];
+    if (opts.grand) { this.#grandeBande(c); this.#repasser(); return; }
     const A = (g, sexe) => this.#naitre(c, sexe, traits(g, sexe));
     const h = [0, 1, 2, 3].map(i => A(i, "homme")), f = [4, 5, 6].map(i => A(i, "femme"));
     h.forEach((p, i) => this.#age(p, [27, 31, 22, 19][i])); f.forEach((p, i) => this.#age(p, [25, 29, 20][i]));
@@ -25,9 +26,23 @@ export class Peuple {
     // deux grossesses déjà en cours, pour que leur monde ne commence pas à zéro
     this.#concevoir(f[0], h[0], 168); f[0].grosse.annonce = true; this.#concevoir(f[2], h[2], 82);
     this.noter("Dix personnes autour d'un feu, près de l'eau. Leur monde commence.", c);
-    if (carte.camps2?.length > 1) this.#deuxiemeBande(carte.camps2[1]);
+    if (carte.camps2?.length > 1 && !opts.grand) this.#deuxiemeBande(carte.camps2[1]);
     this.#repasser();
   }
+  /* quarante-six personnes autour du même feu : trois ou quatre familles, des célibataires, des anciens, beaucoup d'enfants */
+  #grandeBande(c) {
+    const traits = this.traits, A = (g, sexe) => this.#naitre(c, sexe, traits(g, sexe));
+    c.reserve = 70; c.bois = 14; c.feu = 1; c.abris = []; for (let k = 0; k < 6; k++) { const a = k * 1.05 + .3; c.abris.push({ x: c.x + Math.cos(a) * 6.5, z: c.z + Math.sin(a) * 6.5, f: 1 }); }
+    const ah = [19, 22, 24, 26, 28, 30, 32, 35, 38, 41, 21, 17], af = [18, 20, 22, 24, 26, 28, 30, 33, 36, 17, 40, 19, 44, 23];
+    const h = ah.map((a, i) => { const p = A(i, "homme"); this.#age(p, a); return p; }), f = af.map((a, i) => { const p = A(12 + i, "femme"); this.#age(p, a); return p; });
+    for (let i = 0; i < 9; i++) { h[i].couple = f[i]; f[i].couple = h[i]; }
+    const enf = [[2, 13], [2, 10], [2, 6], [3, 12], [3, 8], [3, 3], [4, 11], [4, 5], [4, 1], [5, 9], [5, 4], [6, 7], [6, 2], [7, 10], [7, 5], [8, 6], [0, 3], [1, 8]];
+    enf.forEach(([i, a], k) => { const e = this.#naitre(c, "enfant", traits(26 + k, "enfant", [h[i].id, f[i].id])); e.parents = [h[i], f[i]]; e.fille = k % 2 === 0; this.#age(e, a); });
+    [[1, 100], [4, 40], [6, 150]].forEach(([i, j]) => { this.#concevoir(f[i], h[i], j); f[i].grosse.annonce = true; });
+    this.noter("Quarante-six personnes autour d'un grand feu. Elles se connaissent toutes, depuis toujours.", c);
+  }
+  /* une partie du groupe part de son côté, par dispute ou pour fonder son propre camp */
+  scinder(c, bande, hostile) { const d = this.#chercher(c, 330, 800); if (!d) return false; c.parti = this.t; const n0 = this.camps.length; c.tribu ??= c.id; this.#partir(c, bande, d, false); const n = this.camps[n0]; n.tribu = hostile ? n.id : c.tribu; return true; }
   /* un second groupe, ailleurs sur le plateau, qui ne connaît pas le premier */
   #deuxiemeBande(lieu) {
     const c = this.#camp(lieu); c.feu = 1; c.reserve = 22; c.bois = 5; c.abris = [{ x: c.x + 4.1, z: c.z - 1.8, f: 1 }]; const traits = this.traits, A = (g, sexe) => this.#naitre(c, sexe, traits(g, sexe));
@@ -304,10 +319,10 @@ export class Peuple {
       if (c.voyage || !c.gens.length) continue;
       if (this.#saisons(c)) continue;
       const adultes = c.gens.filter(p => p.sexe !== "enfant"), n = c.gens.length;
-      const autour = this.autour(c).reduce((s, q) => s + q.stock, 0), manque = borne(1 - (c.reserve * 2 + autour * .35) / (n * 11)), foule = Math.max(0, n - (this.dur ? 9 : 5)) / 5;
+      const autour = this.autour(c).reduce((s, q) => s + q.stock, 0), manque = borne(1 - (c.reserve * 2 + autour * .35) / (n * 11)), foule = Math.max(0, n - (this.dur ? (this.opts.grand ? 38 : 9) : 5)) / 5;
       if (manque > .55 && this.jour - c.ne / JOUR > 2) { const d = this.#chercher(c, 260, 620); if (d) { this.noter(`Autour du camp ${c.id}, il n'y a presque plus rien à cueillir. Tous lèvent le camp.`, c); this.#partir(c, c.gens.slice(), d, true); continue; } }
       for (const p of adultes) { p.envie = p.envie * .94 + foule * .2 + manque * .25 + p.curieux * .13; if (this.r() < .06 + foule * .12) { p.envie += .25; p.fache = true; } }
-      if (adultes.length < (this.dur ? 8 : 4) || this.jour < 3 || (c.parti != null && this.t - c.parti < 45 * JOUR) || this.camps.filter(c => c.gens.length).length >= 12) continue;
+      if (adultes.length < (this.dur ? (this.opts.grand ? 22 : 8) : 4) || this.jour < 3 || (c.parti != null && this.t - c.parti < 45 * JOUR) || this.camps.filter(c => c.gens.length).length >= 12) continue;
       const libres = adultes.filter(p => p.fin == null && this.age(p) >= COUPLE && this.jours(p) < 150 && this.jours(p.couple?.camp === c ? p.couple : p) < 150);
       const m = libres.slice().sort((a, b) => b.envie - a.envie)[0]; if (!m || m.envie < .8) continue;
       const lui = m, elle = m.couple?.camp === c ? m.couple : libres.filter(p => p.sexe !== m.sexe && !p.couple && !parente(m, p)).sort((a, b) => b.envie - a.envie)[0];
@@ -351,6 +366,7 @@ export class Peuple {
     let n = c;
     if (!tous) { n = this.#camp(c); n.eau = c.eau; const part = c.reserve * bande.length / c.gens.length * .8; n.reserve = part; c.reserve -= part; this.dur?.partage(c, n, bande.length / c.gens.length); c.gens = c.gens.filter(p => !bande.includes(p)); n.gens = bande; bande.forEach(p => p.camp = n); }
     else { n = this.#camp(c); n.reserve = c.reserve; c.reserve = 0; this.dur?.partage(c, n, 1); n.gens = c.gens; c.gens = []; c.feu = 0; n.gens.forEach(p => p.camp = n); }
+    n.tribu = c.tribu ??= c.id;
     n.voyage = { but: d.but, route: d.route, grotte: d.grotte, i: 0, tete: { x: c.x, z: c.z }, trace: [{ x: c.x, z: c.z }] };
     bande.forEach(p => { p.pile.length = 0; p.envie = 0; p.fache = false; p.tache = null; p.abri = null; p.versAbri = false; if (p.grosse) p.grosse.fin = null; });
   }

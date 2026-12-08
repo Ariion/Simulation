@@ -26,3 +26,8 @@ Les mondes sont décrits dans `mondes.js`. Changer la `genese` d'un monde efface
 - `faune.js` les bêtes, dessinées à partir de `f_*.wasm` (des GLB renommés, sources Blender dans `atelier/faune/`)
 - `sons.js` les sons, fabriqués à la volée
 GitHub peut mettre en pause les tâches planifiées d'un dépôt public après 60 jours sans activité : un bouton « Enable » dans l'onglet Actions les relance.
+
+## Mise à jour : tribus, grande bande, vitesses
+- Troisième monde, **Les Causses** : une bande de 46 personnes qui commence unie. Les tensions montent avec le nombre et la faim, puis une partie part fonder son groupe (parfois en rupture, ce qui crée une tribu rivale).
+- Entre groupes proches : troc (peaux, lances), fêtes communes, affrontements de territoire quand la faim et la rancune montent.
+- Vitesses : en direct, ×2, ×5, ×10, ×50, ×100. Au-delà du direct on regarde en avance, le monde réel n'est pas modifié.

@@ -9,7 +9,7 @@ for (const id of ORDRE) {
   const cfg = MONDES[id], fichier = new URL("../" + cfg.fichier, import.meta.url);
   let memoire = null;
   try { const s = JSON.parse(readFileSync(fichier, "utf8")); if (valide(s, cfg)) memoire = JSON.parse(await detasser(s.data)); } catch { /* premier passage */ }
-  const carte = cfg.carte(cfg.graine), P = new Peuple(carte, cfg.graine, faireTraits(cfg.graine), memoire, { dur: cfg.dur, ciel: cfg.ciel });
+  const carte = cfg.carte(cfg.graine), P = new Peuple(carte, cfg.graine, faireTraits(cfg.graine), memoire, { dur: cfg.dur, ciel: cfg.ciel, grand: cfg.grand });
   P.jusqua(maintenant(cfg));
   writeFileSync(fichier, JSON.stringify(await emballer(cfg, P.borne)));
   console.log(`${cfg.nom} : jour ${P.jour} · ${P.vivants.length} vivants · gardé au jour ${P.borne.t / 720 + 1}`);
