@@ -75,10 +75,13 @@ export class Dur {
   /* ---- ce qui se passe à chaque instant dans un camp ---- */
   tic(c, dt) {
     const P = this.P; c.viande = Math.min(c.reserve, (c.viande ?? 0) * (1 - dt / JOUR * .14));          // la viande se garde mal
+    if (c.feu && !c.voyage && (c.viande ?? 0) > 6) this.e.savoir.seche = Math.min(1, (this.e.savoir.seche ?? 0) + dt / JOUR * .004 / Math.max(1, P.camps.filter(k => k.gens.length).length));
     if (c.peaux) c.peaux *= 1 - dt / JOUR * .0035;                                                       // les peaux s'usent
     if (c.feu && !c.voyage && c.grotte == null && P.m.pluie > .55 && P.r() < dt / JOUR * .3 * (c.abris.some(h => h.f >= 1) ? .35 : 1) * (P.m.vent > .6 ? 1.4 : 1)) {
       c.feu = 0; c.braises = P.r() < .45 ? P.t : -1e9; P.noter(`La pluie éteint le feu du camp ${c.id}.`, c); }
   }
+  /* la viande séchée et fumée se garde : plus le groupe a pratiqué, moins les vivres pourrissent */
+  decroit(c) { const s = this.e.savoir.seche ?? 0; return .22 * (1 - .65 * s * (c.feu ? 1 : .4)); }
   /* ce que chacun mange : trop de viande maigre rend malade, pas assez de viande affaiblit */
   ration(c, q) { const f = c.reserve > 0 ? Math.min(1, (c.viande ?? 0) / c.reserve) : 0; c.viande = Math.max(0, (c.viande ?? 0) - f); q.regime = (q.regime ?? .5) * .985 + f * .015; }
   proie(c, e, n) { c.lances = Math.max(0, (c.lances ?? 0) - .3 * n); c.cuirs = (c.cuirs ?? 0) + (e === "cheval" ? 1.2 : 1); c.peaux = (c.peaux ?? 0) + .3; }
@@ -114,6 +117,18 @@ export class Dur {
         P.noter(`${chef.nom} et ${autre.nom} ne se parlent plus. ${bande.size} personnes quittent le camp ${c.id} ${hostile ? "en claquant la porte" : "pour fonder leur propre groupe"}.`, c); return; } }
     c.tens *= .55; if (r() < .45) { this.blesser(autre, 4 + Math.floor(r() * 8)); P.noter(`${chef.nom} et ${autre.nom} en viennent aux mains au camp ${c.id}. Les autres les séparent.`, c); }
     else P.noter(`Une dispute éclate au camp ${c.id} entre ${chef.nom} et ${autre.nom}. Elle retombe, mais pas pour longtemps.`, c);
+  }
+  /* les petits camps isolés se regroupent avec un voisin, et les camps de la même tribu se partagent les vivres */
+  #entraide() {
+    const P = this.P, cs = P.camps.filter(c => c.gens.length && !c.voyage);
+    for (const c of cs) { if (c.gens.length > 4 || c.grotte != null) continue;
+      const d = cs.filter(o => o !== c && o.gens.length >= 5 && o.grotte == null && dist(o, c) < 700 && (o.tribu ?? o.id) === (c.tribu ?? c.id)).sort((a, b) => dist(a, c) - dist(b, c))[0]; if (!d) continue;
+      for (const p of c.gens) { p.camp = d; p.pile.length = 0; p.tache = null; p.abri = null; p.versAbri = false; } d.gens.push(...c.gens); d.reserve += c.reserve; d.viande = (d.viande ?? 0) + (c.viande ?? 0);
+      P.noter(`Les ${c.gens.length} du camp ${c.id} rejoignent le camp ${d.id} : seuls, c'est trop dur.`, d); c.gens = []; c.reserve = 0; c.feu = 0; }
+    for (const a of cs) { if (!a.gens.length) continue; const ra = a.reserve / a.gens.length; if (ra < 1.2) continue;
+      for (const b of cs) { if (b === a || !b.gens.length || (a.tribu ?? a.id) !== (b.tribu ?? b.id) || dist(a, b) > 450) continue;
+        const rb = b.reserve / b.gens.length; if (rb < .8 && ra > 4) { const don = (ra - 2.5) * a.gens.length * .35; a.reserve -= don; b.reserve += don; const f = don / Math.max(1, a.reserve + don); b.viande = (b.viande ?? 0) + (a.viande ?? 0) * f; a.viande = (a.viande ?? 0) * (1 - f);
+          if (don > 5) P.noter(`Le camp ${a.id} envoie des vivres au camp ${b.id}, qui n'a plus rien.`, b); break; } } }
   }
   #diplomatie() {
     const P = this.P, r = P.r, e = this.e, cs = P.camps.filter(c => c.gens.length && !c.voyage); const T = e.tribus;
@@ -168,7 +183,7 @@ export class Dur {
         P.noter(`${p.nom}, venu${femme ? "e" : ""} d'un autre groupe, arrive au camp ${cible.c.id} et reste.`, cible.c); } }
     for (const p of P.vivants) if (p.bl && p.bl <= P.jour) { delete p.bl; e.soins++; P.noter(`${p.nom} va mieux. Les autres l'ont nourri${p.sexe === "femme" ? "e" : ""} pendant qu'il fallait attendre.`, p.camp); }
     for (const c of [...P.camps]) if (c.gens.length && !c.voyage) this.#querelle(c);
-    this.#diplomatie();
+    this.#entraide(); this.#diplomatie();
     for (const c of P.camps) {
       if (!c.gens.length) continue;
       const nn = c.gens.length, bon = c.reserve / nn > 3.5 && c.gens.reduce((s, p) => s + p.faim, 0) / nn < .55;
@@ -203,7 +218,7 @@ export class Dur {
   resume() {
     const e = this.e, b = e.bilan, L = [], n = Object.keys(e.peur).length, g = Object.keys(e.bon).length, tot = Object.values(e.morts).reduce((s, v) => s + v, 0);
     L.push(`Ours : ${b.defaites} défaite${b.defaites > 1 ? "s" : ""}, ${b.victoires} victoire${b.victoires > 1 ? "s" : ""} · ${n} grotte${n > 1 ? "s" : ""} évitée${n > 1 ? "s" : ""}`);
-    L.push(`Ce qu'ils savent : feu qui enfume ${Math.round(e.savoir.fumee * 100)} %, lances durcies ${Math.round(e.savoir.lance * 100)} %`);
+    L.push(`Ce qu'ils savent : feu qui enfume ${Math.round(e.savoir.fumee * 100)} %, lances durcies ${Math.round(e.savoir.lance * 100)} %, viande séchée ${Math.round((e.savoir.seche ?? 0) * 100)} %`);
     if (tot) L.push("Morts : " + Object.entries(e.morts).sort((a, c) => c[1] - a[1]).map(([k, v]) => `${v} ${({ fievre: "fièvre", plaie: "plaie", froid: "froid", faim: "faim", couches: "couches", crue: "crue", ours: "ours", fauve: "fauves", chasse: "chasse", petit: "nourrissons" })[k]}`).join(", "));
     if (g) L.push(`${g} grotte${g > 1 ? "s" : ""} où l'hiver s'est bien passé`);
     if (e.arrives) L.push(`${e.arrives} étranger${e.arrives > 1 ? "s" : ""} venu${e.arrives > 1 ? "s" : ""} d'autres groupes`);

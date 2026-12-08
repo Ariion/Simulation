@@ -105,7 +105,7 @@ export class Peuple {
     if (this.t % 10 === 0) { this.#climat(); const pousse = [1.3, 1.6, .9, .25][this.m.saison]; for (const q of this.cases.values()) if (q.stock < q.max) q.stock = Math.min(q.max, q.stock + q.max * .07 * 10 / JOUR * pousse);
       if (this.chasses.length) this.chasses = this.chasses.filter(H => H.membres.some(p => p.chasse === H && !p.mort)); }
     if (this.jour > this.jourVu && this.heure >= 7) { this.jourVu = this.jour; this.#matin(); }
-    for (const c of this.camps) { c.reserve *= 1 - dt / JOUR * .22; if (c.feu && !c.voyage) { c.bois = Math.max(0, c.bois - dt / JOUR * 5 * (this.m.temp < .3 ? 1.9 : this.m.temp < .5 ? 1.25 : 1)); if (c.bois <= 0) { c.feu = 0; c.braises = this.t; } } this.dur?.tic(c, dt); if (c.voyage) this.#voyager(c, dt); }
+    for (const c of this.camps) { c.reserve *= 1 - dt / JOUR * (this.dur ? this.dur.decroit(c) : .22); if (c.feu && !c.voyage) { c.bois = Math.max(0, c.bois - dt / JOUR * 5 * (this.m.temp < .3 ? 1.9 : this.m.temp < .5 ? 1.25 : 1)); if (c.bois <= 0) { c.feu = 0; c.braises = this.t; } } this.dur?.tic(c, dt); if (c.voyage) this.#voyager(c, dt); }
     for (const p of this.gens) {
       if (p.mort) continue;
       const m = this.porteur(p);
@@ -190,7 +190,7 @@ export class Peuple {
         if (p.sexe === "enfant" || this.age(p) < COUPLE) continue;
         if (p.couple && p.couple.camp !== c && this.r() < .04) { p.couple.couple = null; p.couple = null; }
         if (!p.couple && this.r() < .09) { const q = c.gens.find(q => q.sexe !== "enfant" && q.sexe !== p.sexe && !q.couple && this.age(q) >= COUPLE && !parente(p, q)); if (q) { p.couple = q; q.couple = p; this.noter(`${p.nom} et ${q.nom.replace(/^L/, "l")} ne se quittent plus.`, c); } }
-        if (p.sexe === "femme" && !p.grosse && places > 0 && this.age(p) < 40 && p.couple?.camp === c && (p.dernier == null || this.t - p.dernier > 500 * JOUR) && c.reserve > c.gens.length && this.r() < 1 / 60) { this.#concevoir(p, p.couple); places--; }
+        if (p.sexe === "femme" && !p.grosse && places > 0 && this.age(p) < 40 && p.couple?.camp === c && (p.dernier == null || this.t - p.dernier > (this.dur ? 400 : 500) * JOUR) && c.reserve > c.gens.length * (this.dur ? .6 : 1) && this.r() < (this.dur ? 1 / 45 : 1 / 60)) { this.#concevoir(p, p.couple); places--; }
       }
       const adultes = c.gens.filter(p => p.sexe !== "enfant");
       if (adultes.length < 3) continue;
