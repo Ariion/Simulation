@@ -122,7 +122,7 @@ function tournerAutres() { for (const id of ORDRE) { const W = mondes[id]; if (!
 function regler(v) {
   const W = monde, P = W.peuple;
   if (v > 1 && !W.avance) { P.jusqua(maintenant(W.cfg)); garder(W); noterVisite(); W.avance = P.borne; }
-  vitesse = v; $("vit").querySelectorAll("button").forEach(o => o.setAttribute("aria-pressed", +o.dataset.v === v)); $("apercu").hidden = v === 1;
+  vitesse = v; $("vit").querySelectorAll("button").forEach(o => o.setAttribute("aria-pressed", +o.dataset.v === v)); $("apercu").hidden = true;
   if (v === 1 && W.avance) { P.reprendre(W.avance); P.reste = 0; W.avance = null; choisi = null; W.figures.raz(); P.neuf = true; ancienne = ""; rattraper(W); }
 }
 setInterval(noterVisite, 5000); addEventListener("pagehide", noterVisite);
