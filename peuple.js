@@ -372,17 +372,17 @@ export class Peuple {
   }
   /* en route : le groupe suit son meneur, dort là où la nuit le prend */
   #voyager(c, dt) {
-    const v = c.voyage, nuit = this.heure >= 21.5 || this.heure < 6, halte = nuit || MAUVAIS.has(this.cat);
+    const v = c.voyage, nuit = this.heure >= 21.5 || this.heure < 6, halte = nuit || (this.dur ? ["tempete", "orage"].includes(this.cat) : MAUVAIS.has(this.cat));
     c.x = v.tete.x; c.z = v.tete.z; const marcheurs = c.gens.filter(p => !this.porteur(p));
-    if (!halte) { const ecart = Math.max(0, ...marcheurs.map(p => dist(p, v.tete))); let reste = dt * (ecart > 14 ? .35 : 1.05);
+    if (!halte) { const ecart = Math.max(0, ...marcheurs.map(p => dist(p, v.tete))); let reste = dt * (ecart > 35 ? .9 : 1.55);
       while (reste > 0 && v.i < v.route.length) { const w = v.route[v.i], d = dist(v.tete, w); if (d <= reste) { v.tete.x = w.x; v.tete.z = w.z; reste -= d; v.i++; } else { v.tete.x += (w.x - v.tete.x) / d * reste; v.tete.z += (w.z - v.tete.z) / d * reste; reste = 0; } }
-      const der = v.trace.at(-1); if (dist(der, v.tete) > 3) v.trace.push({ x: v.tete.x, z: v.tete.z }); }
+      const der = v.trace.at(-1); if (dist(der, v.tete) > 1.1) { v.trace.push({ x: v.tete.x, z: v.tete.z }); if (v.trace.length > 90) v.trace.shift(); } }
     marcheurs.forEach((p, k) => {
       if (halte) { if (nuit) { p.anim = "Dormir"; p.quoi = "dort en chemin"; p.fatigue = borne(p.fatigue - dt / JOUR * 3); } else { p.anim = this.m.temp < .35 ? "Grelotter" : "Attente"; p.quoi = "attend que le temps passe, sous les arbres"; } return; }
-      const j = Math.max(0, v.trace.length - 1 - k), s = v.trace[j], der = v.trace.at(-1), ax = der.x - s.x, az = der.z - s.z;
-      const w = k === 0 ? v.tete : { x: s.x + (k % 2 ? .8 : -.8), z: s.z }, d = dist(p, w), pas = (d > 6 ? 2 : 1.25) * dt;
-      if (d > .3) { p.x += (w.x - p.x) / d * Math.min(pas, d); p.z += (w.z - p.z) / d * Math.min(pas, d); p.cap = Math.atan2(w.x - p.x, w.z - p.z); p.anim = k % 3 === 1 && p.sexe !== "enfant" ? "Porter" : "Marche"; }
-      else p.anim = "Attente";
+      const j = Math.max(0, v.trace.length - 1 - k * 3), s = v.trace[j], der = v.trace.at(-1), ax = der.x - s.x, az = der.z - s.z;
+      const w = k === 0 ? v.tete : { x: s.x + (k % 2 ? .8 : -.8), z: s.z }, d = dist(p, w), pas = Math.min(6, 1.2 + d * .6) * dt;
+      if (d > .12) { p.x += (w.x - p.x) / d * Math.min(pas, d); p.z += (w.z - p.z) / d * Math.min(pas, d); p.cap = Math.atan2(w.x - p.x, w.z - p.z); p.anim = k % 3 === 1 && p.sexe !== "enfant" ? "Porter" : "Marche"; }
+      else p.anim = v.i < v.route.length ? "Marche" : "Attente";
       p.quoi = "marche vers une nouvelle terre";
       if (p.soif > .9) p.soif = .2; if (p.faim > .8 && c.reserve >= 1) { this.dur?.ration(c, p); c.reserve--; p.faim -= .5; }
     });
