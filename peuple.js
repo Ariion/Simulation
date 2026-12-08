@@ -90,7 +90,7 @@ export class Peuple {
     if (this.t % 10 === 0) { this.#climat(); const pousse = [1.3, 1.6, .9, .25][this.m.saison]; for (const q of this.cases.values()) if (q.stock < q.max) q.stock = Math.min(q.max, q.stock + q.max * .07 * 10 / JOUR * pousse);
       if (this.chasses.length) this.chasses = this.chasses.filter(H => H.membres.some(p => p.chasse === H && !p.mort)); }
     if (this.jour > this.jourVu && this.heure >= 7) { this.jourVu = this.jour; this.#matin(); }
-    for (const c of this.camps) { c.reserve *= 1 - dt / JOUR * .22; if (c.feu && !c.voyage) { c.bois = Math.max(0, c.bois - dt / JOUR * 5 * (this.m.temp < .3 ? 1.9 : this.m.temp < .5 ? 1.25 : 1)); if (c.bois <= 0) c.feu = 0; } if (c.voyage) this.#voyager(c, dt); }
+    for (const c of this.camps) { c.reserve *= 1 - dt / JOUR * .22; if (c.feu && !c.voyage) { c.bois = Math.max(0, c.bois - dt / JOUR * 5 * (this.m.temp < .3 ? 1.9 : this.m.temp < .5 ? 1.25 : 1)); if (c.bois <= 0) { c.feu = 0; c.braises = this.t; } } this.dur?.tic(c, dt); if (c.voyage) this.#voyager(c, dt); }
     for (const p of this.gens) {
       if (p.mort) continue;
       const m = this.porteur(p);
@@ -207,7 +207,7 @@ export class Peuple {
       const lit = this.place(c, p, 2.7); P.push(this.aller(lit, "rentre dormir"), this.faire("Dormir", "dort", 25 + r() * 20, feu)); return; }
     if (p.soif > .8 && c.eau) { const b = { x: c.eau.x + (r() - .5) * 3, z: c.eau.z + (r() - .5) * 3 }; if (this.C.hauteur(b.x, b.z) < .05) { b.x = c.eau.x; b.z = c.eau.z; }
       P.push(this.aller(b, "va boire"), this.faire("Boire", "boit", 9, null, q => q.soif = 0)); return; }
-    if (p.faim > .7 && c.reserve >= 1) { P.push(this.aller(this.place(c, p, 2), "revient manger"), this.faire("Manger", "mange", 18, feu, q => { if (c.reserve >= 1) { c.reserve--; q.faim = Math.max(0, q.faim - .7); } })); return; }
+    if (p.faim > .7 && c.reserve >= 1) { P.push(this.aller(this.place(c, p, 2), "revient manger"), this.faire("Manger", "mange", 18, feu, q => { if (c.reserve >= 1) { this.dur?.ration(c, q); c.reserve--; q.faim = Math.max(0, q.faim - .7); } })); return; }
     if (p.sexe === "enfant" && this.age(p) < 4) { const m = p.parents?.[1]?.camp === c ? p.parents[1] : c.gens.find(q => q.sexe !== "enfant");
       const b = m && dist(m, c) < 40 ? { x: m.x + (r() - .5) * 2, z: m.z + (r() - .5) * 2 } : this.place(c, p, 1.8);
       P.push(this.aller(b, "trottine après sa mère"), this.faire("Attente", "joue par terre", 6 + r() * 10, m)); return; }
@@ -224,22 +224,23 @@ export class Peuple {
     if (!p.bebe && !p.grosse && this.#chasser(c, p)) return;
     if (c.eau && c.eau.d < 110 && h >= 7.5 && h < 17 && !p.grosse && (c.reserve < c.gens.length * 4 ? r() < .3 : r() < .13)) { let b = { x: c.eau.x + (r() - .5) * 5, z: c.eau.z + (r() - .5) * 5 }; if (this.C.hauteur(b.x, b.z) < .05) b = { x: c.eau.x, z: c.eau.z }; p.tache = "peche";
       P.push(this.aller(b, "va pêcher au bord de l'eau"), this.faire("Harpon", "guette un poisson", 12 + r() * 10, c.eau), this.faire("Attraper", "tente de saisir un poisson", 6, c.eau, q => { if (this.r() < .55) q.porte = 2.2; }),
-        this.aller(this.place(c, p, 1.8), "rapporte du poisson", "Porter"), this.faire("Ramasser", "pose le poisson", 3, feu, q => { c.reserve += q.porte; q.porte = 0; })); return; }
+        this.aller(this.place(c, p, 1.8), "rapporte du poisson", "Porter"), this.faire("Ramasser", "pose le poisson", 3, feu, q => { c.reserve += q.porte; c.viande = (c.viande ?? 0) + q.porte * .5; q.porte = 0; })); return; }
     const besoinBois = !lourde && !p.bebe && c.bois < 4 && !c.gens.some(q => q !== p && q.tache === "bois");
     const manque = c.reserve < c.gens.length * 4; p.tache = null;
-    if (h >= 19.5) { P.push(this.aller(this.place(c, p, 2), "rentre au feu"), this.faire(r() < .5 ? "Manger" : "Attente", "veille près du feu", 20 + r() * 20, feu, q => { if (c.reserve >= 1 && q.faim > .35) { c.reserve--; q.faim -= .65; } })); return; }
-    if (!c.feu && c.bois > 0 && !MAUVAIS.has(this.cat)) { p.tache = "feu"; P.push(this.aller(this.place(c, p, .9), "va au foyer"), this.faire("Feu", "rallume le feu", 22, feu, () => { c.feu = 1; })); return; }
+    if (h >= 19.5) { P.push(this.aller(this.place(c, p, 2), "rentre au feu"), this.faire(r() < .5 ? "Manger" : "Attente", "veille près du feu", 20 + r() * 20, feu, q => { if (c.reserve >= 1 && q.faim > .35) { this.dur?.ration(c, q); c.reserve--; q.faim -= .65; } })); return; }
+    if (!c.feu && c.bois > 0 && !MAUVAIS.has(this.cat)) { p.tache = "feu"; const brai = !this.dur || this.t - (c.braises ?? -1e9) < JOUR / 3;
+      P.push(this.aller(this.place(c, p, .9), "va au foyer"), this.faire("Feu", brai ? "rallume le feu avec les braises" : "frotte le bois pour refaire du feu", brai ? 22 : 55, feu, () => { if (brai || this.r() < .6) c.feu = 1; else this.noter(`Le camp ${c.id} n'arrive pas à refaire du feu. On réessaiera.`, c); })); return; }
     if (besoinBois) { p.tache = "bois"; let b = null; for (let k = 0; k < 30 && !b; k++) { const a = r() * 6.3, d = 14 + r() * 60, q = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d }; if (this.C.hauteur(q.x, q.z) > .4 && this.C.bois(q.x, q.z) > .3 - k * .01) b = q; }
       if (b) { P.push(this.aller(b, "cherche du bois mort"), this.faire("Ramasser", "ramasse des branches", 14), this.aller(this.place(c, p, 1.4), "rapporte du bois", "PorterEpaule"), this.faire("Ramasser", "pose le bois", 3, feu, () => c.bois += 3.5)); return; } }
     if (p.grosse && jg > 130 && r() < (arret ? .55 : lourde ? .35 : .2)) { const ou = this.place(c, p, 2 + r() * 2.5); P.push(this.aller(ou, "marche doucement"), this.faire("Choyer", "pose la main sur son ventre", 22 + r() * 25, feu)); return; }
-    if (!arret && (manque || r() < .45)) { const q = this.autour(c, lourde ? 90 : p.bebe ? 130 : 200).filter(q => q.stock > 2).sort((a, b) => (b.stock / (60 + dist(b, c))) - (a.stock / (60 + dist(a, c)))), k = q[Math.floor(r() * Math.min(5, q.length))];
+    if (!arret && (manque || r() < .45 || (this.dur && c.reserve > 4 && (c.viande ?? 0) / c.reserve > .7 && r() < .55))) { const q = this.autour(c, lourde ? 90 : p.bebe ? 130 : 200).filter(q => q.stock > 2).sort((a, b) => (b.stock / (60 + dist(b, c))) - (a.stock / (60 + dist(a, c)))), k = q[Math.floor(r() * Math.min(5, q.length))];
       if (k) { const o = k.ou[Math.floor(r() * k.ou.length)], b = { x: o.x + (r() - .5) * 12, z: o.z + (r() - .5) * 12 };
-        if (this.C.hauteur(b.x, b.z) > .3) { p.tache = "cueille"; P.push(this.aller(b, "part cueillir"), this.faire("Cueillette", "cueille", 26 + r() * 18, null, q => { q.porte = Math.min(k.stock, (5 + r() * 5) * (this.dur ? 1.35 : 1)); k.stock -= q.porte; if (q.porte > 3) { q.porte -= 1; q.faim = Math.max(0, q.faim - .25); } }),
+        if (this.C.hauteur(b.x, b.z) > .3) { p.tache = "cueille"; P.push(this.aller(b, "part cueillir"), this.faire("Cueillette", "cueille", 26 + r() * 18, null, q => { q.porte = Math.min(k.stock, (5 + r() * 5) * (this.dur ? 1.6 : 1)); k.stock -= q.porte; if (q.porte > 3) { q.porte -= 1; q.faim = Math.max(0, q.faim - .25); } }),
           this.aller(this.place(c, p, 1.8), "rapporte la récolte", "Porter"), this.faire("Ramasser", "pose la récolte", 3, feu, q => { c.reserve += q.porte; q.porte = 0; })); return; } } }
     const ab = c.abris.find(a => a.f < 1) ?? (c.grotte == null && c.abris.length < Math.ceil(c.gens.length / 4) ? this.#abri(c) : null);
     if (ab && r() < .75) { P.push(this.aller({ x: ab.x + (r() - .5) * 3, z: ab.z + 1.9 }, "va à la hutte"), this.faire(r() < .5 ? "Racler" : "Ramasser", "monte la hutte", 24, ab, () => { const avant = ab.f; ab.f = Math.min(1, ab.f + .13); if (avant < 1 && ab.f === 1) this.noter("Une hutte de branches est debout.", c); })); return; }
     const x = r(); const ou = this.place(c, p, 2.5 + r() * 4);
-    P.push(this.aller(ou, "revient"), this.faire(x < .35 ? "Tailler" : x < .55 ? "Racler" : "Attente", x < .35 ? "taille le silex" : x < .55 ? "racle une peau" : "se repose", 18 + r() * 25, feu));
+    P.push(this.aller(ou, "revient"), this.faire(x < .35 ? "Tailler" : x < .55 ? "Racler" : "Attente", x < .35 ? (this.dur && c.feu && p.sexe === "homme" ? "durcit une lance au feu" : "taille le silex") : x < .55 ? "racle une peau" : "se repose", 18 + r() * 25, feu, () => this.dur?.travail(c, p, x < .35 ? "tailler" : x < .55 ? "racler" : "")));
   }
   /* le temps change : on le dit, on rentre, parfois le feu s'éteint */
   #climat() {
@@ -261,14 +262,14 @@ export class Peuple {
   /* une expédition de chasse : on traque, on se poste, on lance ; si la bête tombe, on la dépèce et on la rapporte */
   #chasser(c, p) {
     const h = this.heure, r = this.r;
-    if (h < 6.5 || h > 12.5 || p.sexe === "enfant" || this.age(p) < 15 || p.fin != null) return false;
+    if (h < 6.5 || h > 12.5 || p.sexe === "enfant" || this.age(p) < 15 || p.fin != null || p.bl > this.jour) return false;
     const manque = c.reserve < c.gens.length * 4;
     if (this.t - (c.chasseT ?? -1e9) < JOUR * (manque ? .7 : 1.6) || r() > (manque ? .5 : .22) * (p.sexe === "homme" ? 1 : .4)) return false;
-    const libres = c.gens.filter(q => q !== p && q.sexe !== "enfant" && !q.grosse && !q.bebe && q.fin == null && !q.chasse && this.age(q) >= 15 && q.faim < 1.1).sort((a, b) => (a.sexe === "homme" ? 0 : 1) - (b.sexe === "homme" ? 0 : 1) || a.id - b.id);
+    const libres = c.gens.filter(q => q !== p && q.sexe !== "enfant" && !q.grosse && !q.bebe && q.fin == null && !q.chasse && this.age(q) >= 15 && q.faim < 1.1 && !(q.bl > this.jour)).sort((a, b) => (a.sexe === "homme" ? 0 : 1) - (b.sexe === "homme" ? 0 : 1) || a.id - b.id);
     if (!libres.length) return false;
     const proie = this.hardes.filter(k => k.n > 0 && dist(k, c) > 28 && dist(k, c) < 170 && !this.chasses.some(H => H.k === k)).sort((a, b) => dist(a, c) - dist(b, c))[0]; if (!proie) return false;
     const bande = [p, ...libres.slice(0, 1 + Math.floor(r() * 3))], d = dist(proie, c), ux = (proie.x - c.x) / d, uz = (proie.z - c.z) / d, feu = { x: c.x, z: c.z };
-    const H = { k: proie, membres: bande, ok: r() < .3 + .13 * bande.length, fait: false, tue: null }; this.chasses.push(H); c.chasseT = this.t;
+    const H = { k: proie, membres: bande, ok: r() < .3 + .13 * bande.length + (this.dur ? Math.min(.14, (c.lances ?? 0) / bande.length * .2) - ((c.lances ?? 0) < 1 ? .03 : 0) : 0), fait: false, tue: null }; this.chasses.push(H); c.chasseT = this.t;
     const nom = proie.e === "cheval" ? "un cheval sauvage" : "un cerf";
     this.noter(`${bande.length} chasseurs quittent le camp ${c.id} sur la piste d'${nom}.`, proie);
     bande.forEach((q, i) => {
@@ -282,10 +283,10 @@ export class Peuple {
   #bilanChasse(H, c, feu, nom) {
     const r = this.r, k = H.k, vivants = H.membres.filter(q => q.chasse === H && !q.mort);
     if (H.ok) {
-      this.dur?.chasse(vivants); k.n--; const tue = H.tue = { x: k.x + (r() - .5) * 5, z: k.z + (r() - .5) * 5, e: k.e }, part = (k.e === "cheval" ? 22 : 15) * (this.dur ? 2.6 : 1) / vivants.length;
+      this.dur?.chasse(vivants); this.dur?.proie(c, k.e, vivants.length); k.n--; const tue = H.tue = { x: k.x + (r() - .5) * 5, z: k.z + (r() - .5) * 5, e: k.e }, part = (k.e === "cheval" ? 22 : 15) * (this.dur ? 3.1 : 1) / vivants.length;
       this.noter(`Chasse réussie : ${nom} est à terre, près du camp ${c.id}.`, tue);
       for (const q of vivants) q.pile.push(this.aller({ x: tue.x + (q.id % 3 - 1) * 1.2, z: tue.z + 1.4 }, "va vers la bête"), this.faire("Decouper", "dépèce la bête", 34 + r() * 14, tue, () => { if (H.tue === tue) H.tue = null; }),
-        this.aller(this.place(c, q, 1.7), "rapporte la viande", "PorterEpaule"), this.faire("Ramasser", "pose la viande près du feu", 3, feu, () => { c.reserve += part; }), this.faire("Attente", "reprend son souffle", 1, feu, w => { w.chasse = null; w.tache = null; }));
+        this.aller(this.place(c, q, 1.7), "rapporte la viande", "PorterEpaule"), this.faire("Ramasser", "pose la viande près du feu", 3, feu, () => { c.reserve += part; c.viande = (c.viande ?? 0) + part; }), this.faire("Attente", "reprend son souffle", 1, feu, w => { w.chasse = null; w.tache = null; }));
       c.gens.forEach(q => { if (!vivants.includes(q) && q.sexe !== "enfant") q.faim = Math.max(0, q.faim - .1); });
     } else {
       if (r() < .6) this.noter(`La chasse échoue : le troupeau s'enfuit. Les chasseurs du camp ${c.id} rentrent les mains vides.`, k);
@@ -342,14 +343,14 @@ export class Peuple {
       if (Math.abs(q.x) > DEMI - 180 || Math.abs(q.z) > DEMI - 180) continue; const h = this.C.hauteur(q.x, q.z); if (h < .9 || h > (this.C.hmax ? 38 : 14) || this.C.pente(q.x, q.z) > .14 || this.dur?.dangereux(q) || this.C.bois(q.x, q.z) > .65) continue;
       if (this.camps.some(o => o.gens.length && dist(o.voyage?.but ?? o, q) < 240)) continue;
       const e = this.C.eauProche(q.x, q.z, 90); if (!e || e.d < 10) continue;
-      const n = this.autour(q, 150).reduce((s, k) => s + k.stock, 0) - e.d * .8 + d * .06 + this.#gibier(q, 260) * (this.m.saison === 1 || this.m.saison === 0 ? 5 : 2);
+      const n = this.autour(q, 150).reduce((s, k) => s + k.stock, 0) - e.d * .8 + d * .06 + this.#gibier(q, 260) * (this.m.saison === 1 || this.m.saison === 0 ? 5 : 2) + (this.dur ? this.dur.lieu(q) : 0);
       if (n > note) { const route = this.C.chemin(c, q); if (route) { note = n; mieux = { but: q, route }; } } }
     return mieux;
   }
   #partir(c, bande, d, tous) {
     let n = c;
-    if (!tous) { n = this.#camp(c); n.eau = c.eau; const part = c.reserve * bande.length / c.gens.length * .8; n.reserve = part; c.reserve -= part; c.gens = c.gens.filter(p => !bande.includes(p)); n.gens = bande; bande.forEach(p => p.camp = n); }
-    else { n = this.#camp(c); n.reserve = c.reserve; c.reserve = 0; n.gens = c.gens; c.gens = []; c.feu = 0; n.gens.forEach(p => p.camp = n); }
+    if (!tous) { n = this.#camp(c); n.eau = c.eau; const part = c.reserve * bande.length / c.gens.length * .8; n.reserve = part; c.reserve -= part; this.dur?.partage(c, n, bande.length / c.gens.length); c.gens = c.gens.filter(p => !bande.includes(p)); n.gens = bande; bande.forEach(p => p.camp = n); }
+    else { n = this.#camp(c); n.reserve = c.reserve; c.reserve = 0; this.dur?.partage(c, n, 1); n.gens = c.gens; c.gens = []; c.feu = 0; n.gens.forEach(p => p.camp = n); }
     n.voyage = { but: d.but, route: d.route, grotte: d.grotte, i: 0, tete: { x: c.x, z: c.z }, trace: [{ x: c.x, z: c.z }] };
     bande.forEach(p => { p.pile.length = 0; p.envie = 0; p.fache = false; p.tache = null; p.abri = null; p.versAbri = false; if (p.grosse) p.grosse.fin = null; });
   }
@@ -367,7 +368,7 @@ export class Peuple {
       if (d > .3) { p.x += (w.x - p.x) / d * Math.min(pas, d); p.z += (w.z - p.z) / d * Math.min(pas, d); p.cap = Math.atan2(w.x - p.x, w.z - p.z); p.anim = k % 3 === 1 && p.sexe !== "enfant" ? "Porter" : "Marche"; }
       else p.anim = "Attente";
       p.quoi = "marche vers une nouvelle terre";
-      if (p.soif > .9) p.soif = .2; if (p.faim > .8 && c.reserve >= 1) { c.reserve--; p.faim -= .5; }
+      if (p.soif > .9) p.soif = .2; if (p.faim > .8 && c.reserve >= 1) { this.dur?.ration(c, p); c.reserve--; p.faim -= .5; }
     });
     if (v.i >= v.route.length) {
       c.x = v.but.x; c.z = v.but.z; c.voyage = null; c.eau = this.C.eauProche(c.x, c.z); c.bois = 0; c.feu = 0; c.ne = this.t;

@@ -13,7 +13,7 @@ const CAUSE = { fievre: "de la fièvre", plaie: "d'une plaie qui ne guérit pas"
 
 export class Dur {
   constructor(P) { this.P = P; this.e = Dur.vierge(); this.bases = this.#bases(); }
-  static vierge() { return { peur: {}, bon: {}, savoir: { fumee: 0, lance: 0 }, vaincus: {}, zones: [], bilan: { defaites: 0, victoires: 0, ours: 0, crues: 0 }, morts: {}, annee: 0 }; }
+  static vierge() { return { peur: {}, bon: {}, savoir: { fumee: 0, lance: 0 }, vaincus: {}, zones: [], lieux: [], charognes: 0, soins: 0, bilan: { defaites: 0, victoires: 0, ours: 0, crues: 0 }, morts: {}, annee: 0 }; }
   sauver() { return copie(this.e); }
   charger(s) { this.e = Object.assign(Dur.vierge(), s ? copie(s) : {}); }
 
@@ -72,6 +72,29 @@ export class Dur {
     return true;
   }
 
+  /* ---- ce qui se passe à chaque instant dans un camp ---- */
+  tic(c, dt) {
+    const P = this.P; c.viande = Math.min(c.reserve, (c.viande ?? 0) * (1 - dt / JOUR * .14));          // la viande se garde mal
+    if (c.peaux) c.peaux *= 1 - dt / JOUR * .0035;                                                       // les peaux s'usent
+    if (c.feu && !c.voyage && c.grotte == null && P.m.pluie > .55 && P.r() < dt / JOUR * .3 * (c.abris.some(h => h.f >= 1) ? .35 : 1) * (P.m.vent > .6 ? 1.4 : 1)) {
+      c.feu = 0; c.braises = P.r() < .45 ? P.t : -1e9; P.noter(`La pluie éteint le feu du camp ${c.id}.`, c); }
+  }
+  /* ce que chacun mange : trop de viande maigre rend malade, pas assez de viande affaiblit */
+  ration(c, q) { const f = c.reserve > 0 ? Math.min(1, (c.viande ?? 0) / c.reserve) : 0; c.viande = Math.max(0, (c.viande ?? 0) - f); q.regime = (q.regime ?? .5) * .985 + f * .015; }
+  proie(c, e, n) { c.lances = Math.max(0, (c.lances ?? 0) - .3 * n); c.cuirs = (c.cuirs ?? 0) + (e === "cheval" ? 1.2 : 1); c.peaux = (c.peaux ?? 0) + .3; }
+  travail(c, p, quoi) {
+    if (quoi === "tailler") { c.lances = Math.min(c.gens.length * 1.2, (c.lances ?? 0) + (p.sexe === "homme" && c.feu ? .5 : .25)); if (p.sexe === "homme" && c.feu) this.e.savoir.lance = Math.min(1, this.e.savoir.lance + .004); }
+    if (quoi === "racler" && (c.cuirs ?? 0) >= 1) { c.cuirs -= 1; c.peaux = (c.peaux ?? 0) + 1; }
+  }
+  partage(c, n, f) { for (const k of ["viande", "lances", "peaux", "cuirs"]) { const v = c[k] ?? 0; n[k] = v * f; c[k] = v * (1 - f); } }
+  /* les lieux où l'on a bien vécu, selon la saison, que le groupe cherchera à retrouver */
+  lieu(q) { const s = this.P.m.saison; let b = 0; for (const l of this.e.lieux) if (l.s === s && dist(l, q) < 160) b = Math.max(b, 50 * (1 - dist(l, q) / 160) * Math.min(1, l.v / 3)); return b; }
+  #noterLieu(c) {
+    const e = this.e, s = this.P.m.saison, l = e.lieux.find(l => l.s === s && dist(l, c) < 120);
+    if (l) { l.v = Math.min(6, l.v + 1); l.x = (l.x * 3 + c.x) / 4; l.z = (l.z * 3 + c.z) / 4; } else { e.lieux.push({ x: c.x, z: c.z, s, v: 1 }); if (e.lieux.length > 24) e.lieux.shift(); }
+  }
+  blesser(p, jours) { p.bl = this.P.jour + jours; }
+
   /* ---- chaque matin ---- */
   matin() {
     const P = this.P, e = this.e, r = P.r, doy = (P.jour - 1) % AN, m = P.m, froid = m.temp < .25;
@@ -81,6 +104,9 @@ export class Dur {
       if (p.camp.voyage && p.sexe === "enfant" && P.age(p) < 1.5) continue;
       const a = P.age(p), c = p.camp;
       let q = a < 1 ? .00055 : a < 5 ? .00009 : a < 14 ? .00002 : .00007;
+      const rg = p.regime ?? .5; if (rg > .93) { q *= 1.6; if (!p.maigre) { p.maigre = 1; P.noter(`${p.nom} s'affaiblit : trop de viande maigre, pas assez de graisse ni de plantes.`, c); } } else { if (p.maigre && rg < .8) p.maigre = 0; if (rg < .03) q *= 1.15; }
+      if (froid && (c.peaux ?? 0) < c.gens.length * .3) q *= 1.15;
+      if (p.bl > P.jour) { const soin = c.gens.some(o => o !== p && o.sexe !== "enfant" && !(o.bl > P.jour)); q += .003 * (soin ? .25 : 1.2) * (froid ? 1.4 : 1); if (soin) e.soins += 0; }
       q *= (froid ? (c.abris.some(h => h.f >= 1) || c.grotte != null ? 1.5 : 2.6) : 1) * (p.faim > .8 ? 2.2 : 1) * (c.reserve < c.gens.length * 1.5 ? 1.5 : 1) * (c.feu || c.voyage ? 1 : 1.4) * (c.gens.length > 14 ? 1.25 : 1);
       if (r() < q) { const cause = a < 1 ? (froid ? "froid" : "petit") : froid && p.faim <= .8 ? "froid" : p.faim > .8 ? "faim" : r() < .5 ? "fievre" : "plaie"; this.mort(p, cause); }
     }
@@ -91,14 +117,23 @@ export class Dur {
         const cible = cs.map(c => ({ c, [0]: pen(c)[0], [1]: pen(c)[1] })).sort((a, b) => Math.abs(b[0] - b[1]) - Math.abs(a[0] - a[1]) || a.c.gens.length - b.c.gens.length)[0], femme = cible[1] > cible[0] || (cible[0] === cible[1] && r() < .55);
         const p = P.accueillir(cible.c, femme ? "femme" : "homme", 17 + Math.floor(r() * 7)); e.arrives = (e.arrives ?? 0) + 1;
         P.noter(`${p.nom}, venu${femme ? "e" : ""} d'un autre groupe, arrive au camp ${cible.c.id} et reste.`, cible.c); } }
+    for (const p of P.vivants) if (p.bl && p.bl <= P.jour) { delete p.bl; e.soins++; P.noter(`${p.nom} va mieux. Les autres l'ont nourri${p.sexe === "femme" ? "e" : ""} pendant qu'il fallait attendre.`, p.camp); }
     for (const c of P.camps) {
       if (!c.gens.length) continue;
+      const nn = c.gens.length, bon = c.reserve / nn > 3.5 && c.gens.reduce((s, p) => s + p.faim, 0) / nn < .55;
+      c.bon = bon ? (c.bon ?? 0) + 1 : Math.max(0, (c.bon ?? 0) - 1); if (c.bon >= 6 && !c.voyage && c.grotte == null && !c.noteLieu) { c.noteLieu = 1; this.#noterLieu(c); }
+      // une carcasse laissée par les fauves : de la viande à prendre vite, avec un risque
+      if (!c.voyage && c.gens.filter(p => p.sexe !== "enfant" && !(p.bl > P.jour)).length >= 3) for (const b of this.bases) if ((b.e === "lion" || b.e === "loup") && dist(b, c) < 320 && r() < .01 * (b.n / 3)) {
+        const hommes = c.gens.filter(p => p.sexe !== "enfant" && !(p.bl > P.jour)); e.charognes++;
+        if (r() < .25) { const v = hommes[Math.floor(r() * hommes.length)]; if (r() < .3) { P.tuer(v, `${v.nom} est tué${v.sexe === "femme" ? "e" : ""} en voulant prendre une carcasse aux ${b.e === "lion" ? "lions" : "loups"}.`, "fauve"); } else { this.blesser(v, 20 + Math.floor(r() * 25)); P.noter(`Les chasseurs du camp ${c.id} sont chassés d'une carcasse par ${NOMS[b.e]}. ${v.nom} est blessé${v.sexe === "femme" ? "e" : ""}.`, c); } }
+        else { const g = 12 + r() * 14; c.reserve += g; c.viande = (c.viande ?? 0) + g; c.cuirs = (c.cuirs ?? 0) + .5; P.noter(`Des oiseaux tournent au-dessus d'une carcasse laissée par ${NOMS[b.e]}. Des gens du camp ${c.id} rapportent de la viande avant que d'autres arrivent.`, c); }
+        break; }
       // les fauves rôdent autour des camps
       for (const b of this.bases) if (FAUVES[b.e]) { const d = dist(b, c); if (d > 260) continue;
         const lam = FAUVES[b.e] * (b.n / 4) * (1 - d / 300) * (c.feu ? .4 : 1) * (c.abris.some(h => h.f >= 1) ? .6 : 1) * (c.grotte != null ? .3 : 1) * (c.voyage ? 1.5 : 1);
         if (r() < lam) { const v = this.#victime(c); if (!v) continue; e.zones.push({ x: b.x, z: b.z, t: P.jour, e: b.e }); if (e.zones.length > 12) e.zones.shift();
           if (r() < .3) P.tuer(v, `${v.nom} a été tué${v.sexe === "femme" ? "e" : ""} par ${NOMS[b.e]}, à la lisière du camp ${c.id}.`, "fauve");
-          else P.noter(`${NOMS[b.e][0].toUpperCase() + NOMS[b.e].slice(1)} ${b.e === "lion" ? "a rôdé" : "ont rôdé"} autour du camp ${c.id}. ${v.nom} est blessé${v.sexe === "femme" ? "e" : ""}, mais s'en sort.`, c);
+          else { this.blesser(v, 15 + Math.floor(r() * 25)); P.noter(`${NOMS[b.e][0].toUpperCase() + NOMS[b.e].slice(1)} ${b.e === "lion" ? "a rôdé" : "ont rôdé"} autour du camp ${c.id}. ${v.nom} est blessé${v.sexe === "femme" ? "e" : ""}.`, c); }
           if (!c.voyage && r() < .5) P.deplacer(c, 180, 520); } }
       // les crues
       if (!c.voyage && c.grotte == null && c.eau && c.eau.d < 45 && P.C.hauteur(c.x, c.z) < 3.2 && m.pluie > .7 && (doy >= 235 || doy < 115) && r() < .1) {
@@ -111,7 +146,7 @@ export class Dur {
   #victime(c) { const P = this.P, L = c.gens.filter(p => !p.mort); if (!L.length) return null; let s = 0; const w = L.map(p => { const k = p.sexe === "enfant" ? 2 : 1; s += k; return s; }); const x = P.r() * s; return L[w.findIndex(v => v >= x)] ?? L[0]; }
   mort(p, cause) { const el = p.sexe === "femme"; this.e.morts[cause] = (this.e.morts[cause] ?? 0) + 1; this.P.tuer(p, `${p.nom} est mort${el ? "e" : ""} ${CAUSE[cause] ?? ""}`.trim() + ` (camp ${p.camp.id}, ${Math.floor(this.P.age(p))} ans).`, cause); }
   accouchement(m) { if (this.P.r() < .035) { this.mort(m, "couches"); return true; } return false; }
-  chasse(membres) { for (const q of membres) if (!q.mort && this.P.r() < .006) { if (this.P.r() < .4) this.mort(q, "chasse"); else this.P.noter(`${q.nom} est blessé${q.sexe === "femme" ? "e" : ""} à la chasse.`, q); } }
+  chasse(membres) { for (const q of membres) if (!q.mort && this.P.r() < .006) { if (this.P.r() < .4) this.mort(q, "chasse"); else { this.blesser(q, 22 + Math.floor(this.P.r() * 30)); this.P.noter(`${q.nom} est blessé${q.sexe === "femme" ? "e" : ""} à la chasse.`, q); } } }
 
   /* ce que le tableau de bord raconte */
   resume() {
@@ -121,6 +156,7 @@ export class Dur {
     if (tot) L.push("Morts : " + Object.entries(e.morts).sort((a, c) => c[1] - a[1]).map(([k, v]) => `${v} ${({ fievre: "fièvre", plaie: "plaie", froid: "froid", faim: "faim", couches: "couches", crue: "crue", ours: "ours", fauve: "fauves", chasse: "chasse", petit: "nourrissons" })[k]}`).join(", "));
     if (g) L.push(`${g} grotte${g > 1 ? "s" : ""} où l'hiver s'est bien passé`);
     if (e.arrives) L.push(`${e.arrives} étranger${e.arrives > 1 ? "s" : ""} venu${e.arrives > 1 ? "s" : ""} d'autres groupes`);
+    if (e.charognes) L.push(`${e.charognes} carcasse${e.charognes > 1 ? "s" : ""} disputée${e.charognes > 1 ? "s" : ""} aux fauves · ${e.soins} blessé${e.soins > 1 ? "s" : ""} soigné${e.soins > 1 ? "s" : ""} · ${e.lieux.length} lieu${e.lieux.length > 1 ? "x" : ""} bon${e.lieux.length > 1 ? "s" : ""} à retrouver`);
     if (b.crues) L.push(`${b.crues} crue${b.crues > 1 ? "s" : ""} subie${b.crues > 1 ? "s" : ""}`);
     return L;
   }
