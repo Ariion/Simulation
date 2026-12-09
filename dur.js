@@ -172,12 +172,12 @@ export class Dur {
     for (const p of P.vivants) {
       if (p.camp.voyage && p.sexe === "enfant" && P.age(p) < 1.5) continue;
       const a = P.age(p), c = p.camp;
-      let q = a < 1 ? .00055 : a < 5 ? .00009 : a < 14 ? .00002 : .00007;
+      let q = a < 1 ? .00055 : a < 5 ? .00009 : a < 14 ? .00002 : .00005;
       const rg = p.regime ?? .5; if (rg > .93) { q *= 1.6; if (!p.maigre) { p.maigre = 1; P.noter(`${p.nom} s'affaiblit : trop de viande maigre, pas assez de graisse ni de plantes.`, c); } } else { if (p.maigre && rg < .8) p.maigre = 0; if (rg < .03) q *= 1.15; }
       if (froid && (c.peaux ?? 0) < c.gens.length * .3) q *= 1.15;
       if (p.bl > P.jour) { const soin = c.gens.some(o => o !== p && o.sexe !== "enfant" && !(o.bl > P.jour)); q += .003 * (soin ? .25 : 1.2) * (froid ? 1.4 : 1); if (soin) e.soins += 0; }
-      q *= (froid ? (c.abris.some(h => h.f >= 1) || c.grotte != null ? 1.5 : 2.6) : 1) * (p.faim > .8 ? 2.2 : 1) * (c.reserve < c.gens.length * 1.5 ? 1.5 : 1) * (c.feu || c.voyage ? 1 : 1.4) * (c.gens.length > 14 ? 1.25 : 1);
-      q = Math.min(q, (a < 5 ? .00055 : .00007) * 3.2 + (p.bl > P.jour ? .004 : 0)); if (r() < q) { const cause = a < 1 ? (froid ? "froid" : "petit") : froid && p.faim <= .8 ? "froid" : p.faim > .8 ? "faim" : r() < .5 ? "fievre" : "plaie"; this.mort(p, cause); }
+      q *= (froid ? (c.abris.some(h => h.f >= 1) || c.grotte != null ? 1.5 : 2.6) : 1) * (p.faim > 1.05 ? 2.2 : p.faim > .85 ? 1.35 : 1) * (c.reserve < c.gens.length * 1.5 ? 1.5 : 1) * (c.feu || c.voyage ? 1 : 1.4) * (c.gens.length > 14 ? 1.25 : 1);
+      q = Math.min(q, (a < 5 ? .00055 : a < 14 ? .00006 : .00005) * 3.2 + (p.bl > P.jour ? .004 : 0)); if (r() < q) { const cause = a < 1 ? (froid ? "froid" : "petit") : froid && p.faim <= .8 ? "froid" : p.faim > .8 ? "faim" : r() < .5 ? "fievre" : "plaie"; this.mort(p, cause); }
     }
     // des étrangers arrivent : la région compte d'autres groupes, et les jeunes vont chercher un conjoint ailleurs
     const n = P.vivants.length; const seuil = P.opts.grand ? 36 : 28; if (n < seuil && !P.camps.some(c => c.voyage) && r() < .0045 * (seuil - n) / 10) {
