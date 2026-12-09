@@ -74,7 +74,7 @@ export class Figures {
   #jouer(f, n) { if (!f.act[n]) n = "Attente"; if (f.courant === n) return f.act[n]; const a = f.act[n]; a.reset().play(); if (f.courant) a.crossFadeFrom(f.act[f.courant], .35, false); else a.time = Math.random() * a.getClip().duration; f.courant = n; return a; }
   /* de quoi se reconnaître : un collier de dents et de coquillages, un bandeau de bras aux couleurs de la tribu */
   #ornements(f, t) {
-    const cache = this.orn ??= { mats: new Map(), collier: new THREE.TorusGeometry(.105, .012, 5, 14).rotateX(Math.PI / 2), bande: new THREE.CylinderGeometry(.055, .05, .06, 10, 1, true), os: new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: .8 }) };
+    const cache = this.orn ??= { mats: new Map(), collier: new THREE.TorusGeometry(.105, .012, 5, 14).rotateX(Math.PI / 2), bande: new THREE.CylinderGeometry(.09, .08, .07, 12, 1, true), os: new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: .8 }) };
     let m = cache.mats.get(t); if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL((((t ?? 0) * 67) + 20) % 360 / 360, .55, .42), roughness: .9, side: THREE.DoubleSide }); cache.mats.set(t, m); }
     if (!f.ornaments) { const o = f.o, cou = o.getObjectByName("neck"), bras = o.getObjectByName("upperarm.R"); f.ornaments = {};
       if (cou) { const c = new THREE.Mesh(cache.collier, cache.os); c.position.set(0, .03, 0); cou.add(c); f.ornaments.collier = c; }
