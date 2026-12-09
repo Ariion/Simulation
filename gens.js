@@ -72,6 +72,15 @@ export class Figures {
   }
   #oublier(id) { const f = this.corps.get(id); f.paquet?.removeFromParent(); if (f.o) this.scene.remove(f.o); if (f.pion) this.scene.remove(f.pion); this.corps.delete(id); }
   #jouer(f, n) { if (!f.act[n]) n = "Attente"; if (f.courant === n) return f.act[n]; const a = f.act[n]; a.reset().play(); if (f.courant) a.crossFadeFrom(f.act[f.courant], .35, false); else a.time = Math.random() * a.getClip().duration; f.courant = n; return a; }
+  /* de quoi se reconnaître : un collier de dents et de coquillages, un bandeau de bras aux couleurs de la tribu */
+  #ornements(f, t) {
+    const cache = this.orn ??= { mats: new Map(), collier: new THREE.TorusGeometry(.105, .012, 5, 14).rotateX(Math.PI / 2), bande: new THREE.CylinderGeometry(.055, .05, .06, 10, 1, true), os: new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: .8 }) };
+    let m = cache.mats.get(t); if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL((((t ?? 0) * 67) + 20) % 360 / 360, .55, .42), roughness: .9, side: THREE.DoubleSide }); cache.mats.set(t, m); }
+    if (!f.ornaments) { const o = f.o, cou = o.getObjectByName("neck"), bras = o.getObjectByName("upperarm.R"); f.ornaments = {};
+      if (cou) { const c = new THREE.Mesh(cache.collier, cache.os); c.position.set(0, .03, 0); cou.add(c); f.ornaments.collier = c; }
+      if (bras) { const b = new THREE.Mesh(cache.bande, m); b.position.set(0, .12, 0); bras.add(b); f.ornaments.bande = b; } }
+    if (f.ornaments.bande) f.ornaments.bande.material = m;
+  }
   #hutte(a, graine) {
     const g = new THREE.Group(), r = hasard(graine), bois = this.bois ??= new THREE.MeshLambertMaterial({ color: 0x6b4a2c }), feuille = this.chaume ??= new THREE.MeshLambertMaterial({ color: 0x7c7440, flatShading: true, side: THREE.DoubleSide });
     const geo = this.perche ??= new THREE.CylinderGeometry(.035, .06, 1, 5).translate(0, .5, 0), perches = [];
@@ -164,6 +173,7 @@ export class Figures {
           const act = this.#jouer(f, !p.bebe ? p.anim : /^(Attente|Choyer)$/.test(p.anim) ? "Bercer" : p.anim === "Porter" ? "Marche" : p.anim); act.timeScale = Math.min(vitesse, 3); f.mix.update(dt);
           f.o.scale.setScalar((1 + p.genes.grandeur + tailleEre()) * gr); const v = P.ventre(p); for (const [t, i] of f.ventres) t[i] = v * 1.2;
           if (age > 36) { const gris = Math.max(p.genes.gris, Math.min(.85, (age - 36) / 11)); for (const u of f.poils) u.uGris.value = gris; } } }
+      if (f?.o && P.dur) { const t = p.camp?.tribu ?? p.camp?.id ?? 0; if (f.ornT !== t) { f.ornT = t; this.#ornements(f, t); } }
       if (f?.o && P.dur) { const cp = f.cape ??= f.o.getObjectByName("Cape"); if (cp) { const c = p.camp, tp = P.m.temp, peau = (c?.peaux ?? 0) >= .8; cp.visible = !p.abri && peau && (tp < .42 || (c.voyage && tp < .55) || P.m.pluie > .5 || P.heure < 8.5 || P.heure > 19.5); } }
       if (f?.pion) { f.pion.visible = loin; if (loin) { const s = Math.max(1.7, d * .022); f.pion.scale.set(s, s, 1); f.pion.position.set(px, h + s * .5, pz); } }
       const e = this.titre(this.noms, p.id, "nom");
