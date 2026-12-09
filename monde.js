@@ -10,6 +10,8 @@ import { Peuple, JOUR, TERME } from "./peuple.js";
 import { Paysage, couleurSol } from "./paysage.js";
 import { Grottes } from "./grottes.js";
 import { Figures, Betes, faireTraits } from "./gens.js";
+import { Vie } from "./vie.js";
+import { tribuNom } from "./dur.js";
 import { Faune, ESPECES } from "./faune.js";
 import { Sons } from "./sons.js";
 import { vent, ventForce } from "./moteur.js";
@@ -70,14 +72,14 @@ async function monter(id) {
   const { carte, peuple } = W;
   const paysage = new Paysage(scene, carte, assets.decors, assets.ancres);
   paysage.degages = (carte.camps2 ?? [carte.camp]).map(c => ({ x: c.x, z: c.z, R: 11 })).concat(carte.grottes()[0]?.galerie ? carte.grottes().flatMap(g => [{ x: g.ex, z: g.ez, R: 7 }, ...g.galerie.slice(1, 5).map(p => ({ x: p.x, z: p.z, R: 4.5 })), { x: g.chambre.x, z: g.chambre.z, R: g.chambre.R + 3.5 }, ...g.galerie.slice(5, 7).map(p => ({ x: p.x, z: p.z, R: p.w + 3 }))]) : []); if (mobile) paysage.finesse = .75;
-  Object.assign(W, { paysage, figures: new Figures(scene, carte, peuple, assets.modeles, assets.nn), betes: new Betes(scene, carte, assets.betes, peuple), faune: peuple.dur ? new Faune(scene, carte, assets.faune, peuple) : null, fond: dessinerFond(carte), campsVus: 1 });
+  Object.assign(W, { paysage, figures: new Figures(scene, carte, peuple, assets.modeles, assets.nn), betes: new Betes(scene, carte, assets.betes, peuple), faune: peuple.dur ? new Faune(scene, carte, assets.faune, peuple) : null, vie: peuple.dur ? new Vie(scene, carte, peuple) : null, fond: dessinerFond(carte), campsVus: 1 });
   W.grottes = new Grottes(scene, carte); W.ciel = new Ciel(scene, mobile); paysage.saison = ["printemps", "ete", "automne", "hiver"][peuple.m.saison]; saisonVue = peuple.m.saison;
   try { localStorage.setItem("monde.dernier", id); } catch { /* sans importance */ }
   raconter(W); majMondes();
 }
 function demonter(W) {
   scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); });
-  for (const k of ["paysage", "figures", "betes", "faune", "grottes", "ciel", "fond"]) delete W[k];
+  for (const k of ["paysage", "figures", "betes", "faune", "vie", "grottes", "ciel", "fond"]) delete W[k];
 }
 
 /* ---------- le monde suit l'horloge réelle ---------- */
@@ -195,7 +197,7 @@ function liste(force) {
   const meres = P.vivants.filter(p => p.grosse && P.jours(p) >= 80).sort((a, b) => P.jours(b) - P.jours(a));
   if (meres.length) { titre("À naître"); for (const p of meres) { const r = Math.max(0, Math.ceil(p.grosse.terme - P.jours(p))); ligne(p, `${P.moisDe(p)}e mois · ${r ? `dans ${r} jour${r > 1 ? "s" : ""}` : "d'un instant à l'autre"}`, P.jours(p) / TERME); } }
   for (const c of camps) {
-    titre(c.voyage ? `En route · ${c.gens.length}` : `Camp ${c.id} · ${c.gens.length} · vivres ${Math.floor(c.reserve)}`, () => allerVoir(c.x, c.z, 24));
+    titre(c.voyage ? `En route · ${c.gens.length}` : `${P.dur ? tribuNom(c.tribu ?? c.id) + " · camp " + c.id : "Camp " + c.id} · ${c.gens.length} · vivres ${Math.floor(c.reserve)}`, () => allerVoir(c.x, c.z, 24));
     for (const p of c.gens) ligne(p, `${ageDe(p)} · ${p.grosse && P.jours(p) >= 80 ? "enceinte · " : ""}${p.quoi}`);
   }
   q.scrollTop = haut;
@@ -302,7 +304,7 @@ function vivre(dt, vite = 1) {
   const loin = cam.position.distanceTo(ctl.target), epais = Math.max(C.m.brume * .85, C.m.pluie * .7, C.m.neige * .6, C.m.tempete * .4); scene.fog.near = (150 + loin * .8) * (1 - epais * .92); scene.fog.far = Math.max(60, (560 + loin * .6) * (1 - epais * .8));
   paysage.voir(cam, ctl.target, dt, etat === "region" ? 7 : 22);
   frustum.setFromProjectionMatrix(mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-  figures.voir(cam, dt, vitesse, nuit, choisi); betes.voir(frustum, cam, dt, Math.min(vitesse, 8)); monde.faune?.voir(frustum, cam, dt, Math.min(vitesse, 8)); try { sons.voir(dt, { cam, monde, mt: C.m, heure: lh }); } catch (e) { sons.muet = true; console.warn("son coupé", e); }
+  figures.voir(cam, dt, vitesse, nuit, choisi); betes.voir(frustum, cam, dt, Math.min(vitesse, 8)); monde.faune?.voir(frustum, cam, dt, Math.min(vitesse, 8)); try { monde.vie?.voir(cam, dt); } catch (e) { monde.vie = null; console.warn("vie", e); } try { sons.voir(dt, { cam, monde, mt: C.m, heure: lh }); } catch (e) { sons.muet = true; console.warn("son coupé", e); }
   if (etat !== "region") return;
   lent += dt; if (lent < .2) return; lent = 0;
   const hh = Math.floor(P.heure), mm = String(Math.floor(P.heure % 1 * 6) * 10).padStart(2, "0");
