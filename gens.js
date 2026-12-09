@@ -2,7 +2,7 @@
    quelqu'un d'assez près ; hors champ il n'est ni dessiné ni animé, mais sa vie continue dans peuple.js. */
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { naitre, incarner, taille, murir } from "./individus.js";
+import { naitre, incarner, taille, murir, tailleEre } from "./individus.js";
 import { hasard } from "./bruit.js";
 
 const Y = new THREE.Vector3(0, 1, 0);
@@ -162,8 +162,9 @@ export class Figures {
           const q = f.o.position, saut = Math.hypot(q.x - px, q.z - pz) > 3, k = saut ? 1 : Math.min(dt * 12, 1); q.x += (px - q.x) * k; q.z += (pz - q.z) * k; q.y = Math.max(carte.sol(q.x, q.z), -.5);
           const a = Math.atan2(Math.sin(p.cap - f.o.rotation.y), Math.cos(p.cap - f.o.rotation.y)); f.o.rotation.y += a * Math.min(dt * 8, 1);
           const act = this.#jouer(f, !p.bebe ? p.anim : /^(Attente|Choyer)$/.test(p.anim) ? "Bercer" : p.anim === "Porter" ? "Marche" : p.anim); act.timeScale = Math.min(vitesse, 3); f.mix.update(dt);
-          f.o.scale.setScalar((1 + p.genes.grandeur) * gr); const v = P.ventre(p); for (const [t, i] of f.ventres) t[i] = v * 1.2;
+          f.o.scale.setScalar((1 + p.genes.grandeur + tailleEre()) * gr); const v = P.ventre(p); for (const [t, i] of f.ventres) t[i] = v * 1.2;
           if (age > 36) { const gris = Math.max(p.genes.gris, Math.min(.85, (age - 36) / 11)); for (const u of f.poils) u.uGris.value = gris; } } }
+      if (f?.o && P.dur) { const cp = f.cape ??= f.o.getObjectByName("Cape"); if (cp) { const c = p.camp, tp = P.m.temp, peau = (c?.peaux ?? 0) >= .8; cp.visible = !p.abri && peau && (tp < .42 || (c.voyage && tp < .55) || P.m.pluie > .5 || P.heure < 8.5 || P.heure > 19.5); } }
       if (f?.pion) { f.pion.visible = loin; if (loin) { const s = Math.max(1.7, d * .022); f.pion.scale.set(s, s, 1); f.pion.position.set(px, h + s * .5, pz); } }
       const e = this.titre(this.noms, p.id, "nom");
       const ou = p.abri ? "à l'abri" : p.grosse && P.jours(p) > 80 ? `${p.quoi} · ${P.moisDe(p)}e mois` : p.quoi;

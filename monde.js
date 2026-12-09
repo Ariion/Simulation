@@ -11,6 +11,7 @@ import { Paysage, couleurSol } from "./paysage.js";
 import { Grottes } from "./grottes.js";
 import { Figures, Betes, faireTraits } from "./gens.js";
 import { Vie } from "./vie.js";
+import { fixerEre } from "./individus.js";
 import { tribuNom } from "./dur.js";
 import { Faune, ESPECES } from "./faune.js";
 import { Sons } from "./sons.js";
@@ -72,6 +73,7 @@ async function monter(id) {
   const { carte, peuple } = W;
   const paysage = new Paysage(scene, carte, assets.decors, assets.ancres);
   paysage.degages = (carte.camps2 ?? [carte.camp]).map(c => ({ x: c.x, z: c.z, R: 11 })).concat(carte.grottes()[0]?.galerie ? carte.grottes().flatMap(g => [{ x: g.ex, z: g.ez, R: 7 }, ...g.galerie.slice(1, 5).map(p => ({ x: p.x, z: p.z, R: 4.5 })), { x: g.chambre.x, z: g.chambre.z, R: g.chambre.R + 3.5 }, ...g.galerie.slice(5, 7).map(p => ({ x: p.x, z: p.z, R: p.w + 3 }))]) : []); if (mobile) paysage.finesse = .75;
+  fixerEre(W.cfg.dur ? W.cfg.an0 : null);
   Object.assign(W, { paysage, figures: new Figures(scene, carte, peuple, assets.modeles, assets.nn), betes: new Betes(scene, carte, assets.betes, peuple), faune: peuple.dur ? new Faune(scene, carte, assets.faune, peuple) : null, vie: peuple.dur ? new Vie(scene, carte, peuple) : null, fond: dessinerFond(carte), campsVus: 1 });
   W.grottes = new Grottes(scene, carte); W.ciel = new Ciel(scene, mobile); paysage.saison = ["printemps", "ete", "automne", "hiver"][peuple.m.saison]; saisonVue = peuple.m.saison;
   try { localStorage.setItem("monde.dernier", id); } catch { /* sans importance */ }

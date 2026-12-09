@@ -9,6 +9,12 @@ const TRAITS = {       // [moyenne, écart, min, max] : le dosage des formes cl�
 };
 const SEXE = { homme: { Muscle: .25, Carrure: .15, Arcade: .2, Machoire: .15 }, femme: { Muscle: -.2, Hanches: .3, Arcade: -.35, Machoire: -.2 }, enfant: { Muscle: -.35, Ventre: .15, Arcade: -.45, Machoire: -.35, Nez: -.2 } };
 const POILS = [[1, 1, 1], [1, 1, 1], [.55, .55, .6], [1.9, 1.35, 1], [2.9, 1.9, 1.15], [4, 2.3, 1.2]];     // noir, noir, jais, brun, châtain, roux sombre
+/* l'époque se lit sur les visages : chez Homo heidelbergensis, des arcades très hautes en bourrelet, un visage large, un nez large, pas de menton, un corps trapu et robuste
+   (mâchoire de Mauer sans menton, tibias épais). On décale les formes au moment de les montrer, sans toucher à ce qui se transmet. */
+const ERE = { Arcade: .62, Menton: -.62, Machoire: .3, Nez: .3, Pommettes: -.12, VisageLong: .12, Muscle: .28, Carrure: .38, Corpulence: .1, Hanches: .08 };
+let ereK = 1;
+export const fixerEre = an0 => { ereK = an0 == null ? 0 : an0 >= 300000 ? .8 : 1; };
+export const tailleEre = () => .028 * ereK;
 const miens = new WeakSet();
 const lim = (v, a, b) => Math.min(b, Math.max(a, v));
 const normal = r => (r() + r() + r() - 1.5) * 1.4;
@@ -46,10 +52,10 @@ export function murir(e, genre) {
 
 /* donne ces traits à un personnage (p.o : sa copie du modèle) */
 export function incarner(p, g) {
-  p.genes = g; p.o.scale.setScalar(1 + g.grandeur);
+  p.genes = g; p.o.scale.setScalar(1 + g.grandeur + tailleEre());
   p.o.traverse(m => {
     if (!m.isMesh) return;
-    if (m.morphTargetDictionary) for (const [n, v] of Object.entries(g.forme)) { const i = m.morphTargetDictionary[n]; if (i !== undefined) m.morphTargetInfluences[i] = v; }
+    if (m.morphTargetDictionary) for (const [n, v] of Object.entries(g.forme)) { const i = m.morphTargetDictionary[n]; if (i !== undefined) m.morphTargetInfluences[i] = lim(v + (ERE[n] ?? 0) * ereK * (g.genre === "enfant" ? .45 : g.genre === "femme" && (n === "Arcade" || n === "Machoire") ? .8 : 1), TRAITS[n]?.[2] ?? -1, (TRAITS[n]?.[3] ?? 1.2) + .25); }
     const nom = m.material.userData.origine ?? m.material.name, neuf = !miens.has(m);
     if (nom !== "Peau_PBR" && nom !== "Poils") return;
     if (neuf) { miens.add(m); const c = m.material.clone(); c.userData = { origine: nom }; m.material = c;
