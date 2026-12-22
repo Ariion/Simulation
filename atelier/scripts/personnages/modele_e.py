@@ -3,6 +3,8 @@ from mathutils import Vector, noise
 from mathutils.bvhtree import BVHTree
 sys.path.insert(0, "/home/claude/homo")
 import forme_e as forme
+import loupe
+from oeil import oeil
 random.seed(41)
 OUT = "/home/claude/homo/export_e"; os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -27,7 +29,7 @@ v, f = forme.mesh()
 body = new_obj("Corps", v, f); recalc(body)
 mod(body, "SMOOTH", factor=0.5, iterations=4)
 tri = len(body.data.polygons)
-mod(body, "DECIMATE", ratio=0.16)
+loupe.grossir(body.data, 1.455, 1.475, 3.2); mod(body, "DECIMATE", ratio=min(1, 150000 / tri)); loupe.remettre(body.data, 1.455, 1.475, 3.2)
 smooth(body)
 print("tri corps", tri, "->", len(body.data.polygons))
 
@@ -59,6 +61,15 @@ def skin_color(p, n):
                            ((.292, .06, 1.095), (.035, .035, .04), DARK, .6)):
         w = blob(p, ctr, r)
         if w: c = lerp(c, col, w * a)
+    ce = Vector((forme.EYE[0], forme.EYE[1], forme.EYE[2])); de = (Vector((x, y, z)) - ce).length
+    if de < forme.ER + .0060 and y < -.08: c = lerp(c, DARK, .45)
+    if de < forme.ER + .0017: c = lerp(c, lin("1E0F0A"), .85)                 # bord des paupières, cils
+    if y < -.085 and abs(z - 1.509) < .006:
+        dm = min(segd((x, y, z), a, b)[0] for a, b in (((0, -.1075, 1.5093), (.010, -.1060, 1.5097)), ((.010, -.1060, 1.5097), (.020, -.0990, 1.5085)), ((.020, -.0990, 1.5085), (.028, -.0915, 1.5080))))
+        if dm < .0030: c = lerp(c, lin("1F0C09"), .9 * (1 - (dm / .0030) ** 3))
+    for ctr, r in (((.0098, -.112, 1.538), (.0042, .0065, .0030)),):
+        w = blob(p, ctr, r)
+        if w: c = lerp(c, lin("1F0C09"), w * .8)
     # paumes et plantes
     if x > .36 and z < .84 and n[0] * (1 if p[0] > 0 else -1) < -0.3: c = lerp(c, PALE, .6)
     # crasse : pieds, genoux, mains, taches
@@ -117,12 +128,6 @@ def paint(ob, fn):
     for i, vt in enumerate(me.vertices):
         c = fn(vt.co, vt.normal); col.data[i].color = (c[0], c[1], c[2], 1)
 
-# subdivision locale du visage pour que la peinture reste nette
-bm = bmesh.new(); bm.from_mesh(body.data)
-ed = [e for e in bm.edges if all(w.co.z > 1.47 and w.co.y < -.05 for w in e.verts)]
-bmesh.ops.subdivide_edges(bm, edges=ed, cuts=1, use_grid_fill=True, smooth=0.0)
-bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(body.data); bm.free(); smooth(body)
-body.data.update()
 nr = [v.normal.copy() for v in body.data.vertices]
 for i, v in enumerate(body.data.vertices):
     p = v.co.copy()
@@ -154,15 +159,12 @@ nt.links.new(ad.outputs[0], bump.inputs["Height"]); nt.links.new(bump.outputs["N
 # ---------- yeux ----------
 eyes = []
 for s in (1, -1):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=32, radius=forme.ER - .0002, location=(forme.EYE[0]*s, forme.EYE[1], forme.EYE[2]))
-    e = bpy.context.object; e.name = "Oeil_G" if s > 0 else "Oeil_D"
-    e.rotation_euler = (math.radians(90), 0, 0); bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    def ec(p, n):
-        a = math.degrees(math.acos(max(-1, min(1, -(p.y) / p.length))))
-        if a < 9: return lin("050302")
-        if a < 24: return lerp(lin("4A2A14"), lin("1C0F08"), (a-9)/15) * (1 + noise.noise(p*3000)*.35)
-        return lerp(lin("9C8478"), lin("6E463A"), min((a-24)/45, 1))
-    paint(e, ec); smooth(e); e.data.materials.append(vmat("Oeil_" + str(s), .08, .6)); eyes.append(e)
+    V, Fa, C = oeil(forme.ER - .0002, lin)
+    e = new_obj("Oeil_G" if s > 0 else "Oeil_D", V, Fa); recalc(e); e.location = (forme.EYE[0]*s, forme.EYE[1], forme.EYE[2])
+    col = e.data.color_attributes.new("Couleur", "FLOAT_COLOR", "POINT")
+    for i, c in enumerate(C): col.data[i].color = (c[0], c[1], c[2], 1)
+    smooth(e); e.data.materials.append(vmat("Oeil_" + str(s), .08, .6)); eyes.append(e)
+bpy.context.view_layer.update()
 
 # ---------- cheveux, barbe, poils : mèches en volume ----------
 def strands(name, roots, length, width, droop, curl, jitter, flow, segs=6, lift=.35):
@@ -344,6 +346,7 @@ for s, n in ((1, "L"), (-1, "R")):
                       "hand":((.375,-.012,.845),(.42,-.025,.70)), "thigh":((.085,.015,.93),(.108,-.002,.50)),
                       "shin":((.108,-.002,.50),(.122,.028,.082)), "foot":((.122,.028,.082),(.137,-.11,.02))}.items():
         J[k+"."+n] = ((a[0]*s,a[1],a[2]), (b[0]*s,b[1],b[2]))
+J["oeil"] = (forme.EYE, (forme.EYE[0], forme.EYE[1], forme.EYE[2] + forme.ER)); J["bouche"] = ((0, -.1080, 1.5093), (0, -.0940, 1.4880))
 J = {k: [list(WARP(Vector(a))), list(WARP(Vector(b)))] for k, (a, b) in J.items()}
 for v in J.values():
     v[0][2] += root.location.z; v[1][2] += root.location.z

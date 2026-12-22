@@ -11,6 +11,10 @@ M = HEAD + np.array({"homme": (0, -.109, -.008), "femme": (0, -.103, -.007), "en
 F = {"homme": 1.0, "femme": .93, "enfant": .84}[WHO]                  # taille du visage
 SHZ = B["upperarm.L"].head_local.z; LARG = abs(B["upperarm.L"].head_local.x); NECK = B["neck"].head_local.z
 
+import json
+REP = json.load(open({"homme": "/home/claude/homo/export", "femme": "/home/claude/homo/export_f", "enfant": "/home/claude/homo/export_e"}[WHO] + "/joints.json"))
+OEIL = np.array(REP["oeil"][0]); RO = np.linalg.norm(np.array(REP["oeil"][1]) - OEIL); BOUCHE = np.array(REP["bouche"][0])
+
 def prepare(o):
     n = len(o.data.vertices); P = np.empty(n * 3); o.data.vertices.foreach_get("co", P); P = P.reshape(n, 3)
     noms = [g.name for g in o.vertex_groups]; W = {}
@@ -112,6 +116,17 @@ def formes(P, W, poil, habit):
     D[:, 0] = -(P[:, 0] - M[0]) * .05 * face; K["VisageLong"] = D
     D = np.zeros_like(P)
     w, _ = tache(P, v(0, .004, -.002), s(.024, .018, .012), False); D[:, 0] = w * face * (P[:, 0] - M[0]) * .35; D[:, 1] = -w * face * .006; D[:, 2] = w * face * np.sign(P[:, 2] - M[2]) * .0035; K["Levres"] = D
+    # ----- le regard et la parole : dosés par le moteur à chaque instant, pas par l'hérédité -----
+    D = np.zeros_like(P); chair = PEAU if len(PEAU) == n else np.zeros(n, bool)
+    for cote in (1, -1):
+        c = OEIL * [cote, 1, 1]; q = P - c; d = np.linalg.norm(q, axis=1); e = np.degrees(np.arctan2(q[:, 2], -q[:, 1])); u = RO / .0128
+        pres = np.clip((RO + .0095 * u - d) / (.0040 * u), 0, 1) * np.clip((.0210 * u - np.abs(q[:, 0])) / (.0060 * u), 0, 1) * (q[:, 1] < 0) * chair
+        ang = np.where(e > 2, -np.clip((66 - e) / 40, 0, 1) * 41, np.where(e > -50, np.clip((e + 50) / 28, 0, 1) * 3.0, 0)) * pres; a = np.radians(ang)
+        ny = q[:, 1] * np.cos(a) + q[:, 2] * np.sin(a); nz = -q[:, 1] * np.sin(a) + q[:, 2] * np.cos(a); D[:, 1] += ny - q[:, 1]; D[:, 2] += nz - q[:, 2]
+    K["Paupieres"] = D
+    D = np.zeros_like(P); q = (P - BOUCHE) / F
+    w = np.clip(-q[:, 2] / .0016, 0, 1) * np.exp(-(q[:, 0] / .036) ** 4) * np.clip((.080 - q[:, 1]) / .05, 0, 1) * np.clip((q[:, 2] + .075) / .03, 0, 1) * tete
+    D[:, 2] = -.0095 * F * w; D[:, 1] = .0020 * F * w; K["Parole"] = D
     # ----- les poils -----
     barbe = poil & (P[:, 2] < M[2] + .016 * F) & (P[:, 1] < M[1] + .075) & (np.abs(P[:, 0]) < .085) & (P[:, 2] > M[2] - .17) & (WHO == "homme")
     chev = poil & ~barbe & ((P[:, 1] > HEAD[1] - .02) | (np.abs(P[:, 0]) > .075 * F))
@@ -128,7 +143,11 @@ def formes(P, W, poil, habit):
 
 n = 0
 for o in [x for x in bpy.data.objects if x.type == "MESH" and (x.name.endswith("_jeu") or x.name == "Cape")]:
-    P, W, poil, habit = prepare(o); K = formes(P, W, poil, habit)
+    P, W, poil, habit = prepare(o); PEAU = np.zeros(len(P), bool)
+    if o.name.endswith('_jeu'):
+        for p in o.data.polygons:
+            if p.material_index == 0: PEAU[list(p.vertices)] = True
+    K = formes(P, W, poil, habit)
     if o.data.shape_keys: o.shape_key_clear()
     o.shape_key_add(name="Base", from_mix=False)
     for nom, D in K.items():

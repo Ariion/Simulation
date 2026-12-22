@@ -1,6 +1,6 @@
 # Le monde
 
-Des premiers humains. Deux mondes vivent en même temps : la Normandie, il y a 400 000 ans, une vallée au bord de l'eau ; l'Ardèche, il y a 320 000 ans, un plateau calcaire avec des gorges, des dolines et de vraies grottes, des ours, des loups, des hyènes, des lions. Une journée chez eux dure 12 minutes chez nous. Personne n'intervient. Le bouton « Nouvelles de tous » compare les deux peuples.
+Des premiers humains, il y a 250 000 ans, sur les plateaux calcaires des Causses. Un seul monde, qui avance en direct même quand personne ne regarde. Une journée chez eux dure 12 minutes chez nous. Personne n'intervient.
 
 ## L'Histoire du jour
 Un second bouton, un autre monde : une histoire de l'humanité qui se joue sur 24 heures (heure de Paris) et recommence à minuit. Tribus, guerres, villes, catastrophes, parfois l'espace, parfois une fin brutale. La date sert de graine : tout le monde voit la même journée, rien n'est enregistré. Adresse directe : ajouter `#histoire`.
@@ -12,7 +12,7 @@ Un second bouton, un autre monde : une histoire de l'humanité qui se joue sur 2
 2. Settings > Pages > Source : « GitHub Actions ».
 3. Onglet Actions > « Le monde » > Run workflow (ou attendre l'heure suivante).
 
-Plusieurs fois par jour (GitHub vise toutes les 30 minutes mais saute parfois des passages), `tools/avancer.mjs` fait vivre chaque monde jusqu'au présent et garde son état dans `etat.json` (Normandie) et `etat_ardeche.json`.
+Plusieurs fois par jour (GitHub vise toutes les 30 minutes mais saute parfois des passages), `tools/avancer.mjs` fait vivre chaque monde jusqu'au présent et garde son état dans `etat_causses.json`.
 
 ## Où sont les choses
 - à la racine : le site (`peuple.js` les habitants, `carte.js` la région, `gens.js` leur apparence, `monde.js` la caméra et l'interface)
@@ -32,3 +32,9 @@ GitHub peut mettre en pause les tâches planifiées d'un dépôt public après 6
 - Troisième monde, **Les Causses** : une bande de 46 personnes qui commence unie. Les tensions montent avec le nombre et la faim, puis une partie part fonder son groupe (parfois en rupture, ce qui crée une tribu rivale).
 - Entre groupes proches : troc (peaux, lances), fêtes communes, affrontements de territoire quand la faim et la rancune montent.
 - Vitesses : en direct, ×2, ×5, ×10, ×50, ×100. Au-delà du direct on regarde en avance, le monde réel n'est pas modifié.
+
+## Les visages (décembre 2026)
+- Les têtes sont sculptées dans `atelier/scripts/personnages/tete.py` : crâne long et bas, chignon occipital, double arcade, nez large, mandibule sans menton. Relancer la chaîne : `modele*.py`, `export*.py`, `rig.py`, puis `suite.sh homme|femme|enfant`.
+- `loupe.py` donne au visage plus de triangles et de pixels qu'au reste du corps ; `oeil.py` fait des yeux nets.
+- Deux formes clés sont dosées en direct par `gens.js` : `Paupieres` (cligner, dormir) et `Parole` (parler, mâcher).
+- Les peintures de tribu (`individus.js`, `PIGMENTS`) : ocre rouge, ocre jaune, noir de manganèse, craie. L'ocre est attestée en Europe à cette époque, son usage sur la peau reste une hypothèse.

@@ -6,9 +6,12 @@ sc=bpy.context.scene; sc.render.engine="CYCLES"; sc.cycles.samples=4
 def active(o):
     bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.context.view_layer.objects.active=o
 body=bpy.data.objects["Corps"]; active(body)
+import sys, json; sys.path.insert(0, "/home/claude/homo"); import loupe
+zh=json.load(open(OUT+"/joints.json"))["head"][0][2]-body.matrix_world.translation.z; LP=(zh-.065,zh-.045,2.6)
+loupe.grossir(body.data,*LP)
 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
 bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.002)
-bpy.ops.object.mode_set(mode="OBJECT")
+bpy.ops.object.mode_set(mode="OBJECT"); loupe.remettre(body.data,*LP)
 m=body.data.materials[0]; nt=m.node_tree
 def bake(name,kind,srgb):
     img=bpy.data.images.new(name,2048,2048,alpha=False)
@@ -58,7 +61,7 @@ for n,(s,keep,wid) in SEG.items():
             for v in vs: v.co=ce+(v.co-ce)*wid
     bm=bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
     bmesh.ops.delete(bm,geom=[v for v in bm.verts if (v.index//nv)%keep],context="VERTS"); bm.to_mesh(me); bm.free()
-for n,r in (("Corps",.3),("Pagne",.35),("Lien",.5),("Oeil_G",.3),("Oeil_D",.3)):
+for n,r in (("Corps",.3),("Pagne",.35),("Lien",.5),("Oeil_G",1),("Oeil_D",1)):
     o=bpy.data.objects[n]; active(o); md=o.modifiers.new("d","DECIMATE"); md.ratio=r; bpy.ops.object.modifier_apply(modifier="d")
 for i in (col,nor): i.scale(1024,1024); i.pack()
 glb("homo_leger.glb"); print("LEGER",tris())

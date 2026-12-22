@@ -1,6 +1,7 @@
 """Squelette, poids, animations Marche et Attente, puis exports (HD, web, jeu)."""
 import bpy, bmesh, json, math, sys, os, numpy as np
 from mathutils import Vector, Quaternion, Matrix
+sys.path.insert(0, '/home/claude/homo'); import loupe
 WHO = sys.argv[1]
 CFG = {"homme": ("export", "homo_heidelbergensis", 1.0), "femme": ("export_f", "femme_heidelbergensis", .945), "enfant": ("export_e", "enfant_heidelbergensis", .62)}
 D, BASE, K = CFG[WHO]
@@ -278,11 +279,52 @@ def thin(o, segs, keep, widen, ringstep):
         for g, w in l: gs[g].add([i], w, "REPLACE")
     ca = o.data.color_attributes
     ca.active_color = ca["Couleur"]; ca.render_color_index = 0
+def ruban(o, segs, keep, large, rings, profil, tors=.45, court=0):
+    """mèches plates posées sur le crâne : trois fois plus de cheveux pour le même nombre de triangles qu'avec des tubes"""
+    import random; rnd = random.Random(5)
+    me = o.data; nv = (segs + 1) * 3; n = len(me.vertices) // nv
+    co = loupe.lire(me).reshape(n, segs + 1, 3, 3).mean(2)
+    col = [tuple(c.color) for c in me.color_attributes["Couleur"].data]
+    vg = [[(g.group, g.weight) for g in v.groups] for v in me.vertices]
+    axe = Vector((0, .012 * K, HEADZ + .062 * K)); V, F, C, G = [], [], [], []
+    seuls = set()
+    if o.name == "Barbe":                                                  # pas de poils perdus sur le cou ou les joues
+        ra = co[::keep, 0]; di = np.linalg.norm(ra[:, None] - ra[None], axis=2); seuls = {int(i) * keep for i in np.where((di < .010).sum(1) < 7)[0]}
+    for k in range(0, n, keep):
+        if k in seuls: continue
+        s = len(V); pts = [Vector(co[k, r]) for r in rings]
+        if (pts[-1] - pts[0]).length < court: continue
+        ecart = lambda p: Vector((p.x, p.y - axe.y, max(p.z - axe.z, 0))).length
+        if o.name.startswith("Cheveux") and (max(p.z for p in pts) > pts[0].z + .012 * K or (pts[0].z > HEADZ + .04 * K and max(ecart(p) for p in pts) > ecart(pts[0]) + .055 * K)): continue        # épis
+        tw = rnd.uniform(-tors, tors); ton = rnd.uniform(.8, 1.25); la = large * rnd.uniform(.7, 1.3)
+        for i, p in enumerate(pts):
+            t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+            d = p - axe; d.z = max(d.z, -.02 * K); d = (d - t * d.dot(t)).normalized(); w = t.cross(d); w = Quaternion(t, tw) @ w
+            e = i / (len(pts) - 1); q = p + d * .0012
+            for sg in (-1, 1):
+                V.append(q + w * (sg * la * profil[i])); c = col[k * nv + rings[i] * 3]; u = ton * (.62 + .75 * e); u = min(u, .098 / max(c[0] + c[1] + c[2], 1e-6)); C.append((c[0] * u, c[1] * u, c[2] * u, 1)); G.append(vg[k * nv + rings[i] * 3])
+        for i in range(len(pts) - 1):
+            a = s + i * 2; F.append((a, a + 1, a + 3, a + 2))
+    new = bpy.data.meshes.new(o.name + "_r"); new.from_pydata([tuple(v) for v in V], [], F); new.update()
+    # les faces regardent vers l'extérieur
+    f0 = new.polygons[0]; vers = sum(1 if (p.center - axe).dot(p.normal) > 0 else -1 for p in new.polygons)
+    if vers < 0: new.flip_normals()
+    ca = new.color_attributes.new("Couleur", "FLOAT_COLOR", "POINT")
+    for i, c in enumerate(C): ca.data[i].color = c
+    for p in new.polygons: p.use_smooth = True
+    for m in me.materials: new.materials.append(m)
+    names = [g.name for g in o.vertex_groups]; o.data = new; o.vertex_groups.clear(); gs = [o.vertex_groups.new(name=x) for x in names]
+    for i, l in enumerate(G):
+        for g, w in l: gs[g].add([i], w, "REPLACE")
+    ca = o.data.color_attributes; ca.active_color = ca["Couleur"]; ca.render_color_index = 0
+LOUPE = (HEADZ - .065, HEADZ - .045, 3.0 if WHO != "enfant" else 2.4)
 def deci(o, target):
     t = sum(len(p.vertices) - 2 for p in o.data.polygons)
     if t <= target: return
+    if o.name == "Corps": loupe.grossir(o.data, *LOUPE)
     active(o); m = o.modifiers.new("d", "DECIMATE"); m.ratio = target / t
     bpy.ops.object.modifier_move_to_index(modifier="d", index=0); bpy.ops.object.modifier_apply(modifier="d")
+    if o.name == "Corps": loupe.remettre(o.data, *LOUPE)
 
 # originaux des mèches pour la version jeu
 orig = {n: bpy.data.objects[n].data.copy() for n in SEGS[WHO]}
@@ -293,7 +335,7 @@ keep_orig = {n: o.data.copy() for n, o in bodies.items()}
 WEB = {"Cheveux": (5, 2.1, 2), "Cheveux_volume": (6, 2.1, 2), "Barbe": (4, 1.8, 1), "Moustache": (2, 1.3, 1), "Sourcils": (2, 1.4, 1), "Cils_G": (2, 1.2, 1), "Cils_D": (2, 1.2, 1), "Poils_corps": (12, 1.8, 2)}
 for n, s in SEGS[WHO].items(): thin(bpy.data.objects[n], s, *WEB[n])
 for n, o in bodies.items():
-    deci(o, {"Lance": 200, "Fruit": 100, "Corps": 26000, "Jupe": 4000, "Pagne": 4000, "Bandeau": 3500, "Lien": 1000}.get(n, 700))
+    deci(o, {"Lance": 200, "Fruit": 100, "Corps": 26000, "Jupe": 4000, "Pagne": 4000, "Bandeau": 3500, "Lien": 1000}.get(n, 900))
 glb(f"{OUT}/{WHO}_web.glb"); print("WEB", tris())
 # --- version jeu
 for n, s in SEGS[WHO].items():
@@ -304,12 +346,40 @@ for n, s in SEGS[WHO].items():
     for i, l in enumerate(origw[n]):
         for g, w in l: gs[g].add([i], w, "REPLACE")
     if n in ("Poils_corps", "Cils_G", "Cils_D", "Moustache"): bpy.data.objects.remove(o); continue
-    thin(o, s, {"Cheveux": 15, "Cheveux_volume": 22, "Barbe": 14, "Sourcils": 8}[n],
-         {"Cheveux": 8.5, "Cheveux_volume": 6.5, "Barbe": 5.0, "Sourcils": 3.0}[n], {"Cheveux": 4, "Cheveux_volume": 5, "Barbe": 5, "Sourcils": 4}[n])
+    q = segs = s
+    if n == "Cheveux": ruban(o, q, 7, .0068 * (K + .1), (0, q // 4, q * 5 // 8, q), (.80, 1.1, .85, .10))
+    elif n == "Cheveux_volume": ruban(o, q, 9, .0040 * (K + .1), (0, q // 3, q * 2 // 3, q), (.8, 1, .7, .1), .8)
+    elif n == "Barbe": ruban(o, q, 4, .0021, (0, 2, q), (.8, 1, .12), 1.0, .0062)
+    else: ruban(o, q, 3, .00085, (0, q), (1, .3), .8)
+# le corps du jeu repart du modèle fin, puis on recuit couleur et relief du fin vers le léger (paupières, lèvres, oreilles restent nettes)
+corps = bodies["Corps"]; corps.data = keep_orig["Corps"].copy(); deci(corps, 9000)
+fin = bpy.data.objects.new("Corps_fin", keep_orig["Corps"].copy()); sc.collection.objects.link(fin)
+active(corps); loupe.grossir(corps.data, LOUPE[0], LOUPE[1], 2.5)
+bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.003); bpy.ops.object.mode_set(mode="OBJECT")
+loupe.remettre(corps.data, LOUPE[0], LOUPE[1], 2.5)
+sc.render.engine = "CYCLES"; sc.cycles.samples = 4
+nm = bpy.data.materials.new("Peau_PBR_jeu"); nm.use_nodes = True; nt = nm.node_tree; bs = nt.nodes["Principled BSDF"]; bs.inputs["Roughness"].default_value = .55; bs.inputs["Specular IOR Level"].default_value = .32
+corps.data.materials.clear(); corps.data.materials.append(nm)
+md = [m for m in corps.modifiers if m.type == "ARMATURE"]
+for m in md: m.show_viewport = m.show_render = False
+res = {}
+for nom, kind, taille in (("jeu_couleur", "DIFFUSE", 2048), ("jeu_normale", "NORMAL", 1024)):
+    im = bpy.data.images.new(nom, taille, taille, alpha=False)
+    if kind == "NORMAL": im.colorspace_settings.name = "Non-Color"
+    t = nt.nodes.new("ShaderNodeTexImage"); t.image = im; nt.nodes.active = t
+    bpy.ops.object.select_all(action="DESELECT"); fin.select_set(True); corps.select_set(True); bpy.context.view_layer.objects.active = corps
+    kw = dict(type=kind, margin=10, use_clear=True, use_selected_to_active=True, cage_extrusion=.006 * K, max_ray_distance=.02 * K)
+    if kind == "DIFFUSE": kw["pass_filter"] = {"COLOR"}
+    bpy.ops.object.bake(**kw); im.pack(); res[kind] = t
+nt.links.new(res["DIFFUSE"].outputs[0], bs.inputs["Base Color"]); nn = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(res["NORMAL"].outputs[0], nn.inputs["Color"]); nt.links.new(nn.outputs[0], bs.inputs["Normal"])
+for m in md: m.show_viewport = m.show_render = True
+bpy.data.objects.remove(fin); bpy.data.materials["Peau_PBR"].name = "Peau_PBR_fin"; nm.name = "Peau_PBR"
 for n, o in bodies.items():
-    deci(o, {"Lance": 140, "Fruit": 80, "Corps": 6000, "Jupe": 700, "Pagne": 700, "Bandeau": 600, "Lien": 240}.get(n, 90))
+    if n == "Corps": continue
+    deci(o, {"Lance": 140, "Fruit": 80, "Jupe": 900, "Pagne": 900, "Bandeau": 700, "Lien": 240, "Oeil_G": 999, "Oeil_D": 999}.get(n, 90))
+bpy.data.orphans_purge(do_recursive=False)
 for img in bpy.data.images:
-    if img.size[0] > 1024: img.scale(1024, 1024); img.pack()
+    if img.size[0] > 1024 and not img.name.startswith('jeu_'): img.scale(1024, 1024); img.pack()
 # un seul objet
 obs = [o for o in sc.objects if o.type == "MESH"]
 bpy.ops.object.select_all(action="DESELECT")
@@ -319,8 +389,9 @@ bpy.ops.object.join(); j = bpy.context.object; j.name = WHO.capitalize() + "_jeu
 v = bpy.data.materials["Poils"]; v.use_backface_culling = False
 me = j.data; slots = [m.name for m in me.materials]
 pbr = slots.index("Peau_PBR")
-idx = [0 if p.material_index == pbr else 1 for p in me.polygons]
-me.materials.clear(); me.materials.append(bpy.data.materials["Peau_PBR"]); me.materials.append(v)
+yeux = [i for i, n in enumerate(slots) if n.startswith("Oeil")]; mo = bpy.data.materials[slots[yeux[0]]]; mo.name = "Oeil"; mo.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = .14
+idx = [0 if p.material_index == pbr else 2 if p.material_index in yeux else 1 for p in me.polygons]
+me.materials.clear(); me.materials.append(bpy.data.materials["Peau_PBR"]); me.materials.append(v); me.materials.append(mo)
 me.polygons.foreach_set("material_index", idx); me.update()
 print("JEU", tris(), "materiaux", len(j.data.materials))
 glb(f"{OUT}/{WHO}_jeu.glb"); fbx(f"{OUT}/{WHO}_jeu.fbx"); save(f"{OUT}/{WHO}_jeu.blend")

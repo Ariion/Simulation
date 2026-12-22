@@ -372,8 +372,10 @@ export class Peuple {
   }
   /* en route : le groupe suit son meneur, dort là où la nuit le prend */
   #voyager(c, dt) {
-    const v = c.voyage, nuit = this.heure >= 21.5 || this.heure < 6, halte = nuit || (this.dur ? ["tempete", "orage"].includes(this.cat) : MAUVAIS.has(this.cat));
-    c.x = v.tete.x; c.z = v.tete.z; const marcheurs = c.gens.filter(p => !this.porteur(p));
+    const v = c.voyage, nuit = this.heure >= 21.5 || this.heure < 6, marcheurs = c.gens.filter(p => !this.porteur(p));
+    // on ne s'arrête ni pour dormir ni pour l'orage tant que quelqu'un a encore les pieds dans le gué
+    const gue = this.C.hauteur(v.tete.x, v.tete.z) < .25 || marcheurs.some(p => this.C.hauteur(p.x, p.z) < .25), halte = !gue && (nuit || (this.dur ? ["tempete", "orage"].includes(this.cat) : MAUVAIS.has(this.cat)));
+    c.x = v.tete.x; c.z = v.tete.z;
     if (!halte) { const ecart = Math.max(0, ...marcheurs.map(p => dist(p, v.tete))); let reste = dt * (ecart > 35 ? .9 : 1.55);
       while (reste > 0 && v.i < v.route.length) { const w = v.route[v.i], d = dist(v.tete, w); if (d <= reste) { v.tete.x = w.x; v.tete.z = w.z; reste -= d; v.i++; } else { v.tete.x += (w.x - v.tete.x) / d * reste; v.tete.z += (w.z - v.tete.z) / d * reste; reste = 0; } }
       const der = v.trace.at(-1); if (dist(der, v.tete) > 1.1) { v.trace.push({ x: v.tete.x, z: v.tete.z }); if (v.trace.length > 90) v.trace.shift(); } }

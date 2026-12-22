@@ -2,8 +2,9 @@
    quelqu'un d'assez près ; hors champ il n'est ni dessiné ni animé, mais sa vie continue dans peuple.js. */
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { naitre, incarner, taille, murir, tailleEre } from "./individus.js";
+import { naitre, incarner, taille, murir, tailleEre, peinture } from "./individus.js";
 import { hasard } from "./bruit.js";
+import { geoPeau } from "./vie.js";
 
 const Y = new THREE.Vector3(0, 1, 0);
 export function surnom(g) {
@@ -72,23 +73,39 @@ export class Figures {
   }
   #oublier(id) { const f = this.corps.get(id); f.paquet?.removeFromParent(); if (f.o) this.scene.remove(f.o); if (f.pion) this.scene.remove(f.pion); this.corps.delete(id); }
   #jouer(f, n) { if (!f.act[n]) n = "Attente"; if (f.courant === n) return f.act[n]; const a = f.act[n]; a.reset().play(); if (f.courant) a.crossFadeFrom(f.act[f.courant], .35, false); else a.time = Math.random() * a.getClip().duration; f.courant = n; return a; }
-  /* de quoi se reconnaître : un collier de dents et de coquillages, un bandeau de bras aux couleurs de la tribu */
-  #ornements(f, t) {
-    const cache = this.orn ??= { mats: new Map(), collier: new THREE.TorusGeometry(.105, .012, 5, 14).rotateX(Math.PI / 2), bande: new THREE.CylinderGeometry(.09, .08, .07, 12, 1, true), os: new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: .8 }) };
-    let m = cache.mats.get(t); if (!m) { m = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL((((t ?? 0) * 67) + 20) % 360 / 360, .55, .42), roughness: .9, side: THREE.DoubleSide }); cache.mats.set(t, m); }
-    if (!f.ornaments) { const o = f.o, cou = o.getObjectByName("neck"), bras = o.getObjectByName("upperarm.R"); f.ornaments = {};
-      if (cou) { const c = new THREE.Mesh(cache.collier, cache.os); c.position.set(0, .03, 0); cou.add(c); f.ornaments.collier = c; }
-      if (bras) { const b = new THREE.Mesh(cache.bande, m); b.position.set(0, .12, 0); bras.add(b); f.ornaments.bande = b; } }
-    if (f.ornaments.bande) f.ornaments.bande.material = m;
+  /* le visage vit : on cligne, on dort les yeux fermés, on parle, on mâche, on tourne la tête vers celui qui parle */
+  #visage(f, p, d, dt) {
+    if (!f.visage) { f.visage = []; f.o.traverse(m => { const D = m.morphTargetDictionary; if (D?.Paupieres !== undefined) f.visage.push([m.morphTargetInfluences, D.Paupieres, D.Parole]); }); f.tete = f.o.getObjectByName("head"); f.clin = Math.random() * 4; f.regard = 0; f.levre = 0; }
+    if (d > 45) return;
+    const dort = p.anim === "Dormir"; f.clin -= dt; if (f.clin < -.17) f.clin = Math.random() < .15 ? .12 : 1.6 + Math.random() * 4.5;
+    const oeil = dort ? 1 : f.clin < 0 ? Math.sin(Math.min(1, -f.clin / .17) * Math.PI) : 0, paup = Math.max(oeil, p.sexe === "homme" ? .1 : .2);
+    const pl = p.camp && this.parole?.get(p.camp.id), parle = pl?.id === p.id && !dort;
+    const but = parle ? Math.max(0, Math.sin(this.t * 13.7 + p.id)) * (.45 + .55 * Math.abs(Math.sin(this.t * 3.3))) : p.anim === "Manger" ? .3 + .3 * Math.sin(this.t * 8.5 + p.id) : 0; f.levre += (but - f.levre) * Math.min(1, dt * 22);
+    for (const [t, a, b] of f.visage) { t[a] = paup; t[b] = f.levre; }
+    let vers = 0; if (pl && !dort && !parle && /^(Attente|Choyer|Manger|Bercer)$/.test(p.anim)) { const q = this.P.gens[pl.id], L = q && Math.hypot(q.x - p.x, q.z - p.z); if (q && L > .4 && L < 9) { const a = Math.atan2(q.x - p.x, q.z - p.z) - f.o.rotation.y; vers = Math.max(-.95, Math.min(.95, Math.atan2(Math.sin(a), Math.cos(a)))); } }
+    f.regard += (vers - f.regard) * Math.min(1, dt * 3.2); if (f.tete && Math.abs(f.regard) > .01) f.tete.rotateY(f.regard);
+  }
+  /* dans chaque camp, quelqu'un a la parole ; elle passe de l'un à l'autre, avec des silences */
+  #conversations(dt) {
+    this.parole ??= new Map();
+    for (const c of this.P.camps) { if (!c.gens.length) { this.parole.delete(c.id); continue; } let v = this.parole.get(c.id); if (!v) this.parole.set(c.id, v = { id: -1, t: Math.random() * 4 }); v.t -= dt; if (v.t > 0) continue;
+      const L = c.gens.filter(q => !q.mort && !q.abri && !this.P.porteur(q) && this.P.age(q) > 3 && /^(Attente|Choyer|Bercer)$/.test(q.anim)), silence = v.id !== -1 && Math.random() < .4;
+      v.id = L.length > 1 && !silence ? L[Math.floor(Math.random() * L.length)].id : -1; v.t = v.id === -1 ? 1 + Math.random() * 5 : 1.4 + Math.random() * 4; }
   }
   #hutte(a, graine) {
-    const g = new THREE.Group(), r = hasard(graine), bois = this.bois ??= new THREE.MeshLambertMaterial({ color: 0x6b4a2c }), feuille = this.chaume ??= new THREE.MeshLambertMaterial({ color: 0x7c7440, flatShading: true, side: THREE.DoubleSide });
-    const geo = this.perche ??= new THREE.CylinderGeometry(.035, .06, 1, 5).translate(0, .5, 0), perches = [];
+    const g = new THREE.Group(), r = hasard(graine), bois = this.bois ??= new THREE.MeshLambertMaterial({ color: 0x6b4a2c }), feuille = this.chaume ??= new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+    const geo = this.perche ??= new THREE.CylinderGeometry(.018, .034, 1, 5).translate(0, .5, 0), perches = [];
     const ouverture = Math.atan2(0, 1);
     for (let i = 0; i < 22; i++) { const t = .55 + i / 22 * (6.283 - 1.1), m = new THREE.Mesh(geo, bois), pied = new THREE.Vector3(Math.sin(t) * (1.35 + r() * .15), 0, Math.cos(t) * (1.35 + r() * .15)), haut = new THREE.Vector3((r() - .5) * .25, 1.75 + r() * .15, (r() - .5) * .25), d = haut.clone().sub(pied);
       m.position.copy(pied); m.scale.set(1, d.length() * 1.12, 1); m.quaternion.setFromUnitVectors(Y, d.normalize()); m.castShadow = true; perches.push(m); }
     perches.sort(() => r() - .5); perches.forEach(m => g.add(m));
-    const toit = new THREE.ConeGeometry(1.36, 1.55, 18, 4, true, .5, 6.283 - 1), p = toit.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getX(i) * 17 + p.getY(i) * 23) * .06 + (r() - .5) * .07; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } toit.computeVertexNormals();
+    // le toit : des brassées de roseaux et de branchages posées en rangs qui se recouvrent, du bas vers le haut
+    const pos = [], col = [], idx = [], RG = 6, SG = 46, a0 = .5, a1 = 6.283 - .5;
+    for (let k = 0; k < RG; k++) { const h0 = k / RG, base = pos.length / 3; for (let i = 0; i <= SG; i++) { const an = a0 + (a1 - a0) * i / SG, brin = r();
+        for (const [t, ec] of [[Math.min(1, h0 + 1.55 / RG), 0], [h0 + .4 / RG, .02], [h0 - (k ? .12 : .02) / RG * (1 + brin * 2.2), .055 + brin * .05]]) { const R = Math.max(.02, 1.36 * (1 - t) + ec + (r() - .5) * .03), T = t * 1.6; pos.push(Math.sin(an) * R, T - .775, Math.cos(an) * R);
+          const u = (.62 + brin * .5) * (ec > .05 ? 1.25 : ec ? 1 : .55), v = r() < .16 ? .72 : 1; col.push(.36 * u, .285 * u * (.95 + .1 * v), .135 * u * v); } }
+      for (let i = 0; i < SG; i++) for (let q = 0; q < 2; q++) { const A = base + i * 3 + q, B = A + 3; idx.push(A, A + 1, B + 1, A, B + 1, B); } }
+    const toit = new THREE.BufferGeometry(); toit.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); toit.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); toit.setIndex(idx); toit.computeVertexNormals();
     const t = new THREE.Mesh(toit, feuille.clone()); t.position.y = .775; t.castShadow = true; g.add(t);
     const caillou = this.caillou ??= new THREE.IcosahedronGeometry(.16, 0), gris = this.pierres ??= [0x7d786d, 0x8b8579, 0x6a665e].map(c => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
     for (let i = 0; i < 20; i++) { const t = .75 + i / 20 * (6.283 - 1.5), m = new THREE.Mesh(caillou, gris[i % 3]), R = 1.42 + r() * .12; m.position.set(Math.sin(t) * R, .06, Math.cos(t) * R); m.scale.set(.8 + r() * .7, .55 + r() * .5, .8 + r() * .6); m.rotation.set(r() * 3, r() * 3, 0); m.castShadow = true; g.add(m); }   // le cercle de pierres qui cale les perches
@@ -116,7 +133,7 @@ export class Figures {
     for (let i = 0; i < 2; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.018, .025, 1.6, 5), bois), p = new THREE.Mesh(new THREE.ConeGeometry(.035, .16, 5), M(0x8e8a80)); l.position.set(1.12 + i * .08, .78, .05 + i * .1); l.rotation.z = -.18; p.position.set(1.12 + i * .08 + .15, 1.62, .05 + i * .1); p.rotation.z = -.18; G.add(l, p); }
     for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.045, .055, .6, 6).rotateZ(Math.PI / 2), bois); b.position.set(-1.0, .05 + Math.floor(i / 3) * .09, -.05 + (i % 3) * .1); G.add(b); }
     // des peaux qui sèchent, accrochées aux perches du fond
-    for (let i = 0; i < 3; i++) { const a = Math.PI + (i - 1) * .95, p = new THREE.Mesh(new THREE.PlaneGeometry(.45, .7), M(i === 1 ? 0x7b5638 : 0x5e4330, { side: THREE.DoubleSide })); p.position.set(Math.sin(a) * 1.0, 1.0, Math.cos(a) * 1.0); p.rotation.y = a + Math.PI; p.rotation.x = -.12; G.add(p); }
+    for (let i = 0; i < 3; i++) { const a = Math.PI + (i - 1) * .95, p = new THREE.Mesh(this.geoP ??= geoPeau(.5, .78), this.matP ??= new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); p.position.set(Math.sin(a) * 1.0, 1.0, Math.cos(a) * 1.0); p.rotation.y = a + Math.PI; p.rotation.x = -.12; G.add(p); }
     G.visible = false; return G;
   }
   #camp(c) {
@@ -145,7 +162,7 @@ export class Figures {
   voir(cam, dt, vitesse, nuit, choisi) {
     this.t += dt; this.frustum.setFromProjectionMatrix(this.mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const P = this.P, carte = this.carte; this.dessines = 0;
-    const al = Math.min(1, P.reste / .5);
+    const al = Math.min(1, P.reste / .5); this.#conversations(dt);
     for (const [id] of this.corps) if (!P.gens[id] || P.gens[id].mort) this.#oublier(id);
     for (const [id, e] of this.noms) if (!P.gens[id] || P.gens[id].mort) { e.remove(); this.noms.delete(id); }
     for (const p of P.gens) {
@@ -170,10 +187,11 @@ export class Figures {
       if (f?.o) { f.o.visible = pres; if (pres) { this.dessines++;
           const q = f.o.position, saut = Math.hypot(q.x - px, q.z - pz) > 3, k = saut ? 1 : Math.min(dt * 12, 1); q.x += (px - q.x) * k; q.z += (pz - q.z) * k; q.y = Math.max(carte.sol(q.x, q.z), -.5);
           const a = Math.atan2(Math.sin(p.cap - f.o.rotation.y), Math.cos(p.cap - f.o.rotation.y)); f.o.rotation.y += a * Math.min(dt * 8, 1);
-          const act = this.#jouer(f, !p.bebe ? p.anim : /^(Attente|Choyer)$/.test(p.anim) ? "Bercer" : p.anim === "Porter" ? "Marche" : p.anim); act.timeScale = Math.min(vitesse, 3); f.mix.update(dt);
+          const act = this.#jouer(f, !p.bebe ? p.anim : /^(Attente|Choyer)$/.test(p.anim) ? "Bercer" : p.anim === "Porter" ? "Marche" : p.anim); act.timeScale = Math.min(vitesse, 3); f.mix.update(dt); this.#visage(f, p, d, dt);
           f.o.scale.setScalar((1 + p.genes.grandeur + tailleEre()) * gr); const v = P.ventre(p); for (const [t, i] of f.ventres) t[i] = v * 1.2;
           if (age > 36) { const gris = Math.max(p.genes.gris, Math.min(.85, (age - 36) / 11)); for (const u of f.poils) u.uGris.value = gris; } } }
-      if (f?.o && P.dur) { const t = p.camp?.tribu ?? p.camp?.id ?? 0; if (f.ornT !== t) { f.ornT = t; this.#ornements(f, t); } }
+      if (f?.o && P.dur) { const t = p.camp?.tribu ?? p.camp?.id ?? 0; const cle = t * 100 + Math.min(20, Math.floor(age)); if (f.ornT !== cle) { f.ornT = cle; peinture(f.o, t, age < 9 ? 0 : age < 15 ? .45 : .8 + ((p.id * 7) % 5) * .05, p.sexe === "homme" ? 1 : p.sexe === "femme" ? .945 : .86); }
+        const mouille = Math.min(1, P.m.pluie * 1.6); if (Math.abs((f.mouille ?? 0) - mouille) > .04) { f.mouille = mouille; f.o.traverse(m => { if (m.isMesh && m.material.userData?.peinture) m.material.roughness = .55 - .27 * mouille; }); } }
       if (f?.o && P.dur) { const cp = f.cape ??= f.o.getObjectByName("Cape"); if (cp) { const c = p.camp, tp = P.m.temp, peau = (c?.peaux ?? 0) >= .8; cp.visible = !p.abri && peau && (tp < .42 || (c.voyage && tp < .55) || P.m.pluie > .5 || P.heure < 8.5 || P.heure > 19.5); } }
       if (f?.pion) { f.pion.visible = loin; if (loin) { const s = Math.max(1.7, d * .022); f.pion.scale.set(s, s, 1); f.pion.position.set(px, h + s * .5, pz); } }
       const e = this.titre(this.noms, p.id, "nom");

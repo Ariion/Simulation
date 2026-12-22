@@ -10,6 +10,7 @@ PFX=sys.argv[3] if len(sys.argv)>3 else 'f'
 PFX=sys.argv[3] if len(sys.argv)>3 else 'f'
 PFX=sys.argv[3] if len(sys.argv)>3 else 'f'
 PFX=sys.argv[3] if len(sys.argv)>3 else 'f'
+PFX=sys.argv[3] if len(sys.argv)>3 else 'f'
 from PIL import Image
 ims=[Image.open(f'{PFX}_{n}.png') for n in sys.argv[2].split(',')]
 H=720; ims=[i.resize((int(i.width*H/i.height),H)) for i in ims]

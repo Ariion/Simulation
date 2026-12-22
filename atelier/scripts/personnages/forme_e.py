@@ -2,17 +2,19 @@
 import numpy as np
 from skimage import measure
 
-VOX = 0.0032
-LO = np.array([-0.56, -0.26, -0.01]); HI = np.array([0.56, 0.22, 1.74])
-N = ((HI - LO) / VOX).astype(int) + 1
-axes = [np.float32(LO[i] + np.arange(N[i]) * VOX) for i in range(3)]
+import math, os, sys
+sys.path.insert(0, "/home/claude/homo")
+import grille
+GENRE = "e"
+axes = grille.axes(float(os.environ.get("ZBAS", -.01)))
+N = [len(a) for a in axes]; LO = np.array([a[0] for a in axes])
 F = np.full(tuple(N), 1.0, np.float32)
 
 def box(lo, hi, pad):
     sl = []
     for i in range(3):
-        a = max(0, int((lo[i] - pad - LO[i]) / VOX)); b = min(N[i], int((hi[i] + pad - LO[i]) / VOX) + 2)
-        sl.append(slice(a, b))
+        a = int(np.searchsorted(axes[i], lo[i] - pad)); b = int(np.searchsorted(axes[i], hi[i] + pad)) + 1
+        sl.append(slice(max(0, a - 1), min(N[i], b)))
     g = np.meshgrid(axes[0][sl[0]], axes[1][sl[1]], axes[2][sl[2]], indexing="ij")
     return tuple(sl), g
 
@@ -69,12 +71,6 @@ for zz in (1.185, 1.125, 1.065):
 cone((0, -0.105, 1.22), (0, -0.098, 1.02), 0.004, 0.004, 0.012, sub=True)   # ligne blanche
 ell((0, -0.09, 1.025), (0.007, 0.012, 0.008), 0.006, sub=True)                # nombril
 cone((0, 0.125, 1.43), (0, 0.112, 1.03), 0.006, 0.006, 0.02, sub=True)        # sillon dorsal
-# ---------- cou épais, trapèzes ----------
-cone((0, 0.025, 1.37), (0, -0.008, 1.51), 0.050, 0.042, 0.045)
-cone((0.03, 0.03, 1.49), (0.155, 0.025, 1.405), 0.026, 0.026, 0.05, mirror=M)
-cone((0.040, 0.0, 1.50), (0.012, -0.062, 1.41), 0.0095, 0.008, 0.024, mirror=M)   # sterno-cléido
-cone((0.015, -0.066, 1.404), (0.14, -0.034, 1.42), 0.0062, 0.0070, 0.04, mirror=M)
-ell((0.05, -0.04, 1.385), (0.08, 0.038, 0.045), 0.045, mirror=M)  # clavicules
 # ---------- bras (pose en A) ----------
 S = (0.19, 0.018, 1.378); E = (0.292, 0.028, 1.095); W = (0.375, -0.012, 0.845)
 ell((0.188, 0.012, 1.372), (0.054, 0.056, 0.070), 0.036, mirror=M, rot=(0, -22, 0))
@@ -105,53 +101,7 @@ cone((0.122, 0.045, 0.045), (0.133, -0.075, 0.032), 0.040, 0.034, 0.03, mirror=M
 ell((0.122, 0.052, 0.035), (0.036, 0.037, 0.034), 0.02, mirror=M)
 for dx, r, ln in ((-0.032, .019, .05), (-0.005, .0125, .042), (0.014, .0118, .036), (0.031, .011, .030), (0.046, .0102, .022)):
     cone((0.133 + dx * .8, -0.075, 0.024), (0.136 + dx, -0.085 - ln, r * 0.95), r * 1.05, r, 0.005, mirror=M)
-# ---------- tête : crâne long et bas, face large ----------
-ell((0, 0.002, 1.598), (0.077, 0.100, 0.072), 0.02, rot=(-9, 0, 0))       # voûte
-ell((0, 0.052, 1.575), (0.070, 0.060, 0.058), 0.025)                       # occiput
-ell((0, -0.047, 1.555), (0.064, 0.052, 0.062), 0.025)                      # massif facial
-cone((0, 0.0, 1.50), (0, -0.01, 1.55), 0.05, 0.05, 0.03)
-ell((0, -0.071, 1.521), (0.038, 0.029, 0.030), 0.022)
-ell((0.034, -0.070, 1.540), (0.018, 0.017, 0.016), 0.022, mirror=M)
-ell((0, -0.035, 1.635), (0.062, 0.058, 0.045), 0.03)                      # museau (prognathisme)
-ell((0.045, -0.062, 1.556), (0.023, 0.023, 0.016), 0.022, mirror=M)        # pommettes
-
-# mandibule robuste, menton fuyant
-cone((0.057, -0.002, 1.542), (0.044, -0.026, 1.501), 0.0105, 0.0115, 0.022, mirror=M)
-cone((0.052, -0.022, 1.497), (0.012, -0.081, 1.481), 0.015, 0.0135, 0.02, mirror=M)
-ell((0, -0.074, 1.482), (0.022, 0.017, 0.015), 0.018)
-# front fuyant puis bourrelet sus-orbitaire
-ell((0, -0.056, 1.657), (0.070, 0.040, 0.013), 0.024, sub=True, rot=(34, 0, 0))
-ell((0, -0.062, 1.617), (0.046, 0.030, 0.020), 0.022)
-cone((0.007, -0.1000, 1.6015), (0.036, -0.0975, 1.6085), 0.0078, 0.0080, 0.02, mirror=M)
-cone((0.036, -0.0975, 1.6085), (0.058, -0.069, 1.596), 0.0078, 0.0062, 0.022, mirror=M)
-# orbites
-ell((0.0295, -0.105, 1.5798), (0.0192, 0.021, 0.0112), 0.008, sub=True, mirror=M)
-EYE = (0.0292, -0.0795, 1.5795); ER = 0.0128
-ell(EYE, (ER + 0.0004,) * 3, 0.002, sub=True, mirror=M)
-def lid(z, dz, r):
-    pts = [(0.0155, -0.0905, z), (0.023, -0.0937, z + dz * .8), (0.032, -0.0937, z + dz), (0.043, -0.087, z + dz * .15)]
-    for p, q in zip(pts, pts[1:]): cone(p, q, r, r, 0.0035, mirror=M)
-lid(1.5810, 0.0064, 0.0028)
-cone((0.015, -0.089, 1.5895), (0.030, -0.0925, 1.5915), 0.0042, 0.0046, 0.006, mirror=M)
-cone((0.030, -0.0925, 1.5915), (0.047, -0.083, 1.5875), 0.0046, 0.0038, 0.006, mirror=M)
-lid(1.5778, -0.0058, 0.0023)
-  # cerne
-# nez large et plat
-cone((0, -0.098, 1.586), (0, -0.1105, 1.551), 0.0058, 0.0084, 0.013)
-ell((0, -0.109, 1.5485), (0.0102, 0.0096, 0.0088), 0.008)
-ell((0.0122, -0.102, 1.5465), (0.0090, 0.0092, 0.0076), 0.007, mirror=M)
-ell((0.0086, -0.1102, 1.5405), (0.0042, 0.0055, 0.0031), 0.0025, sub=True, mirror=M, rot=(15, 0, 25))
-# bouche : lèvres fines, fente large
-ell((0, -0.0985, 1.5155), (0.025, 0.0095, 0.0063), 0.008)
-ell((0, -0.0955, 1.5025), (0.022, 0.0095, 0.0068), 0.008)
-for p, q in (((0, -0.1085, 1.5093), (0.015, -0.1045, 1.5096)), ((0.015, -0.1045, 1.5096), (0.0285, -0.0930, 1.5065))):
-    cone(p, q, 0.0019, 0.0014, 0.0032, sub=True, mirror=M)
-cone((0, -0.113, 1.536), (0, -0.109, 1.522), 0.0015, 0.0015, 0.004, sub=True)           # philtrum
-  # sillon nasogénien
-# oreilles
-ell((0.0765, 0.012, 1.566), (0.0085, 0.019, 0.029), 0.006, mirror=M, rot=(-12, 0, -18))
-ell((0.0845, 0.009, 1.568), (0.0055, 0.010, 0.018), 0.003, sub=True, mirror=M, rot=(-12, 0, -18))
-ell((0.0795, 0.002, 1.560), (0.004, 0.004, 0.005), 0.003, mirror=M)
+exec(open("/home/claude/homo/tete.py").read())
 # poitrine (couverte par la peau de bête)
 
 # hanches
@@ -163,5 +113,5 @@ def mesh():
     w = np.clip((1.46 - z) / .05, 0, 1) * np.clip((0.355 - np.abs(x)) / .04 + np.clip((z - .87) / .08, 0, 1), 0, 1) * np.clip((z - .09) / .08, 0, 1)
     F[...] -= np.float32(.0035 * w)
     del x, y, z, w
-    v, f, _, _ = measure.marching_cubes(F, 0.0, spacing=(VOX,) * 3)
-    return np.float32(v + LO), f[:, ::-1] if False else f
+    v, f, _, _ = measure.marching_cubes(F, 0.0)
+    return np.float32(np.stack([np.interp(v[:, i], np.arange(N[i]), axes[i]) for i in range(3)], 1)), f
