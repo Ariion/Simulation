@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { PIGMENTS } from "./individus.js";
+import { fondre } from "./fondre.js";
 
 const bois = new THREE.MeshStandardMaterial({ color: 0x5b4330, roughness: 1 }), pierre = new THREE.MeshStandardMaterial({ color: 0x8c8a84, roughness: .9 });
 const viande = new THREE.MeshStandardMaterial({ color: 0x6e2a1e, roughness: .8 }), cuir = new THREE.MeshStandardMaterial({ color: 0xb08a5c, roughness: 1, side: THREE.DoubleSide });
@@ -44,7 +45,8 @@ function fabrique(id) {
   const cadres = []; for (let k = 0; k < 2; k++) { const c = new THREE.Group(); c.position.x = k * 1.35 - .6; c.rotation.x = -.22;
     c.add(baton(V(-.55, 0, 0), V(-.55, 1.5, 0), .7), baton(V(.55, 0, 0), V(.55, 1.5, 0), .7), baton(V(-.55, 1.45, 0), V(.55, 1.45, 0), .6), baton(V(-.55, .2, 0), V(.55, .2, 0), .6));
     const p = new THREE.Mesh(k ? PEAU2 : PEAU1, pelage); p.position.set(0, .84, .03); p.castShadow = true; c.add(p);
-    for (const [ax, ay, bx, by] of [[-.36, 1.30, -.55, 1.42], [.36, 1.30, .55, 1.42], [-.38, .48, -.55, .28], [.38, .48, .55, .28], [0, 1.38, 0, 1.46], [-.24, .92, -.54, .95], [.24, .92, .54, .95]]) c.add(baton(V(ax, ay, .03), V(bx, by, 0), .12, lien)); peaux.add(c); cadres.push(c); }
+    for (const [ax, ay, bx, by] of [[-.36, 1.30, -.55, 1.42], [.36, 1.30, .55, 1.42], [-.38, .48, -.55, .28], [.38, .48, .55, .28], [0, 1.38, 0, 1.46], [-.24, .92, -.54, .95], [.24, .92, .54, .95]]) c.add(baton(V(ax, ay, .03), V(bx, by, 0), .12, lien));
+    { const F = fondre(c.children.slice(), c); c.remove(...c.children.slice()); c.add(F); } peaux.add(c); cadres.push(c); }
   const banniere = new THREE.Group(); banniere.position.set(Math.cos(rot + 5.3) * 8.5, 0, Math.sin(rot + 5.3) * 8.5);
   banniere.add(baton(V(0, 0, 0), V(.05, 1.4, .03), 1.0), baton(V(.05, 1.36, .03), V(-.02, 2.75, 0), .8));
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .95, side: THREE.DoubleSide }), bandeaux = [];

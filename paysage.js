@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { hasard, fbm } from "./bruit.js";
 import { Bibliotheque } from "./moteur.js";
 import { DEMI, lisse } from "./carte.js";
+import { Prairie, arbresLoin } from "./prairie.js";
 
 const C = 32, N = DEMI * 2 / C, V3 = THREE.Vector3;
 const COL = Object.fromEntries(Object.entries({ herbe: 0x68813a, pre: 0x8d9448, sousbois: 0x41552a, sable: 0xb7a477, vase: 0x6d6044, roche: 0x8b857a, fond: 0x3b4a3c }).map(([k, v]) => [k, new THREE.Color(v)]));
@@ -33,27 +34,29 @@ export class Paysage {
     this.sol.onBeforeCompile = s => { s.uniforms.tG = { value: tg }; s.uniforms.uCave = this.uCave; s.uniforms.uNC = this.uNC;
       s.vertexShader = "varying vec2 vSol;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vSol = (modelMatrix * vec4(position,1.)).xz;");
       s.fragmentShader = "uniform sampler2D tG; uniform vec4 uCave[14]; uniform int uNC; varying vec2 vSol;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n for (int i = 0; i < 14; i++) { if (i < uNC && distance(vSol, uCave[i].xy) < uCave[i].z) discard; }\n diffuseColor.rgb *= (.35 + 1.3*texture2D(tG, vSol*.19).r) * (.5 + texture2D(tG, vSol.yx*.031).r) * (.72 + .56*texture2D(tG, vSol*.0057).r);"); };
-    this.cone = new THREE.ConeGeometry(1, 3.4, 6, 1).translate(0, 2.2, 0); this.boule = new THREE.IcosahedronGeometry(1.35, 0).scale(1, 1.15, 1).translate(0, 2.2, 0);
-    this.loin = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+    this.formes = arbresLoin(); this.loin = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.prairie = new Prairie(scene, carte, matchMedia("(pointer: coarse)").matches);
     this.finesse = 1; this.frustum = new THREE.Frustum(); this.M = new THREE.Matrix4(); this.boite = new THREE.Box3(); this.t = 0;
     this.#fond(); this.#eau();
   }
   /* la coupe : le terrain disparaît au-dessus de la galerie qu'on regarde (liste de cercles x, z, rayon) */
-  coupe(cercles, ouvert = false) { if (this.eauMesh) this.eauMesh.visible = !ouvert; cercles.slice(0, 14).forEach((c, i) => this.uCave.value[i].set(c.x, c.z, c.r, 0)); this.uNC.value = Math.min(14, cercles.length); }
+  coupe(cercles, ouvert = false) { cercles.slice(0, 14).forEach((c, i) => this.uCave.value[i].set(c.x, c.z, c.r, 0)); this.uNC.value = Math.min(14, cercles.length); }
   #fond() {
     const n = 256, g = new THREE.PlaneGeometry(DEMI * 2, DEMI * 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = this.carte.hauteur(x, z), b = this.carte.bois(x, z);
+    const H = new Float32Array(p.count), W1 = n + 1; for (let i = 0; i < p.count; i++) H[i] = this.carte.hauteur(p.getX(i), p.getZ(i));
+    // sur les pentes, la maquette prend le point le plus bas des alentours : elle ne perce plus à travers les falaises
+    const bas = i => { const a = i % W1, b = Math.floor(i / W1); let m = H[i]; for (let u = -1; u <= 1; u++) for (let w = -1; w <= 1; w++) { const c = a + u, d = b + w; if (c >= 0 && d >= 0 && c < W1 && d < W1) m = Math.min(m, H[d * W1 + c]); } return H[i] - m > 2.2 ? m : H[i]; };
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), h = H[i], b = this.carte.bois(x, z), hb = bas(i);
       couleurSol(this.carte, x, z, h, 0, c); if (h > .5 && b > .35) c.lerp(new THREE.Color(0x33471f), .55 * lisse(.35, .7, b));
-      p.setY(i, h < 0 ? h - .4 : Math.max(h - 1.6, .04)); col.set([c.r, c.g, c.b], i * 3); }
+      p.setY(i, h < 0 ? h - .4 : Math.max(hb - 1.6, .04)); col.set([c.r, c.g, c.b], i * 3); }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); this.maquette = new THREE.Mesh(g, this.sol); this.scene.add(this.maquette);
     const jupe = new THREE.Mesh(new THREE.RingGeometry(DEMI * .99, 5200, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2).scale(1.414, 1, 1.414), new THREE.MeshLambertMaterial({ color: 0x4a5b33 })); jupe.position.y = -.2; this.scene.add(jupe);
   }
   #eau() {
-    this.uEau = { value: 0 };
-    const m = new THREE.MeshStandardMaterial({ color: 0x2f6d78, roughness: .16, metalness: .1, transparent: true, opacity: .82 });
+    this.uEau = { value: 0 }; this.uCiel = { value: this.scene.background?.isColor ? this.scene.background : new THREE.Color(0xa9c4dc) };
+    const m = new THREE.MeshStandardMaterial({ color: 0x24504f, roughness: .13, metalness: .05, transparent: true, opacity: .86 });
     m.onBeforeCompile = s => { s.uniforms.uT = this.uEau;
       s.vertexShader = "varying vec3 vM;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vM = (modelMatrix * vec4(position,1.)).xyz;");
-      s.fragmentShader = "uniform float uT; varying vec3 vM;\n" + s.fragmentShader.replace("#include <normal_fragment_maps>",
+      s.uniforms.uCiel = this.uCiel; s.uniforms.uCave = this.uCave; s.uniforms.uNC = this.uNC; s.fragmentShader = "uniform vec4 uCave[14]; uniform int uNC; uniform float uT; uniform vec3 uCiel; varying vec3 vM;\n" + s.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n for (int i = 0; i < 14; i++) if (i < uNC && distance(vM.xz, uCave[i].xy) < uCave[i].z + .6) discard;").replace("#include <opaque_fragment>", "float fr = pow(1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), 4.); outgoingLight = mix(outgoingLight, uCiel, .06 + .72 * fr); diffuseColor.a = mix(diffuseColor.a, 1., fr);\n#include <opaque_fragment>").replace("#include <normal_fragment_maps>",
         "#include <normal_fragment_maps>\n vec2 q = vM.xz; float a = sin(q.x*1.7+uT*1.3)+sin(q.y*2.3-uT*1.1)+sin((q.x+q.y)*.9+uT*.7); float b = cos(q.y*1.9+uT)+cos((q.x-q.y)*2.7-uT*1.6); float f = 1.-smoothstep(40.,220.,length(vM-cameraPosition)); normal = normalize(normal + (viewMatrix*vec4(a*.025*f,0.,b*.03*f,0.)).xyz);"); };
     const e = new THREE.Mesh(new THREE.PlaneGeometry(10400, 10400).rotateX(-Math.PI / 2), m); e.position.y = -.02; e.receiveShadow = true; this.scene.add(e); this.eauMesh = e;
   }
@@ -91,9 +94,11 @@ export class Paysage {
     if (niveau < 3) {
       const { liste, loin } = this.#semis(i, j, niveau);
       if (liste.length) { const v = this.bib.planter(liste, this.saison ?? "ete", 4); if (niveau) v.children.forEach(o => o.castShadow = false); groupe.add(v); }
-      for (const [forme, quels, ton] of [[this.cone, loin.filter(o => o.nom === "pin"), 0x2c4128], [this.boule, loin.filter(o => o.nom !== "pin"), 0x44602a]]) {
-        if (!quels.length) continue; const im = new THREE.InstancedMesh(forme, this.loin, quels.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), t = new V3(), cc = new THREE.Color();
-        quels.forEach((o, k) => { im.setMatrixAt(k, M.compose(t.set(o.x, o.y, o.z), q, s.setScalar(o.ech))); im.setColorAt(k, cc.set(ton).multiplyScalar(.85 + (o.graine % 100) / 330)); }); im.frustumCulled = false; groupe.add(im); }
+      // les arbres du fond : même essence, même saison que de près
+      const FEUILLES = { printemps: [0x5f8238, 0x587a35], ete: [0x44602a, 0x3f5a2c], automne: [0xa86a22, 0x8f4a1c, 0x9a7a2a, 0x5c6a2c], hiver: [0x4c4238, 0x554a3f] }[this.saison ?? "ete"];
+      for (const nom of ["pin", "chene", "bouleau", "noisetier"]) {
+        const quels = loin.filter(o => o.nom === nom); if (!quels.length) continue; const nu = this.saison === "hiver" && nom !== "pin", im = new THREE.InstancedMesh(nu ? this.formes.nu : this.formes[nom], this.loin, quels.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), t = new V3(), cc = new THREE.Color(), haut = new V3(0, 1, 0);
+        quels.forEach((o, k) => { const e = o.ech * (nu && nom === "noisetier" ? .45 : 1), v = (o.graine % 97) / 97; im.setMatrixAt(k, M.compose(t.set(o.x, o.y, o.z), q.setFromAxisAngle(haut, o.rot), s.set(e * (.88 + v * .3), e * (1.12 - v * .26), e * (.88 + v * .3)))); im.setColorAt(k, cc.set(nom === "pin" ? 0x2f4a30 : FEUILLES[o.graine % FEUILLES.length]).multiplyScalar(.82 + (o.graine % 100) / 270)); }); im.frustumCulled = false; groupe.add(im); }
     }
     return { i, j, niveau, cle, groupe, haut, vu: this.t };
   }
@@ -103,6 +108,7 @@ export class Paysage {
   voir(cam, foyer, dt, budget = 7) {
     this.t += dt; this.uEau.value += dt;
     cam.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    this.prairie.voir(cam, this.saison, this.finesse, this.foules ?? this.degages ?? [], false);
     const veut = [], portee = 640, p = cam.position;
     const i0 = Math.max(0, Math.floor((p.x - portee + DEMI) / C)), i1 = Math.min(N - 1, Math.floor((p.x + portee + DEMI) / C)), j0 = Math.max(0, Math.floor((p.z - portee + DEMI) / C)), j1 = Math.min(N - 1, Math.floor((p.z + portee + DEMI) / C));
     for (const P of this.parcelles.values()) P.groupe.visible = false;

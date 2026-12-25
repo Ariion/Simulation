@@ -5,6 +5,7 @@ import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { naitre, incarner, taille, murir, tailleEre, peinture } from "./individus.js";
 import { hasard } from "./bruit.js";
 import { geoPeau } from "./vie.js";
+import { fondre } from "./fondre.js";
 
 const Y = new THREE.Vector3(0, 1, 0);
 export function surnom(g) {
@@ -44,6 +45,19 @@ export function croissance(sexe, age) {
 
 const DIRE = e => { const d = document.createElement("div"); d.className = e; document.getElementById("etiquettes").append(d); return d; };
 
+/* une flamme : des langues de feu qui montent, tordues par du bruit et couchées par le vent */
+function flamme() {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, f: { value: 0 } },
+    vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: `varying vec2 u; uniform float t, f; float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), g = fract(p); g = g * g * (3. - 2. * g); return mix(mix(h(i), h(i + vec2(1., 0.)), g.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1.)), g.x), g.y); }
+      float b(vec2 p) { return n(p) * .55 + n(p * 2.1) * .3 + n(p * 4.3) * .15; }
+      void main() { float y = u.y, x = (u.x - .5) * 2.; x -= f * y * y * .55; x += (b(vec2(x * 1.6 + 3., y * 2.2 - t * 1.9)) - .5) * (.25 + y * 1.25);
+        float L = .60 * (1. - y * .72) * smoothstep(-.06, .12, y) * (.62 + .55 * b(vec2(x * 3. + 9., t * 1.3))), c = 1. - smoothstep(0., L, abs(x)); float langue = b(vec2(x * 4.2, y * 3.2 - t * 2.7)); float a = c * smoothstep(y * .92, y * .92 + .34, langue + .30 * c);
+        a *= 1. - smoothstep(.72, 1., y); vec3 k = mix(vec3(.95, .16, .02), vec3(1., .52, .08), smoothstep(.15, .6, a)); k = mix(k, vec3(1., .86, .42), smoothstep(.55, 1., a * (1.15 - y * .7))); gl_FragColor = vec4(k * a * 1.55, a);
+        #include <colorspace_fragment>
+      }` });
+}
 export class Figures {
   constructor(scene, carte, peuple, modeles, nouveaune) {
     this.nn = nouveaune;
@@ -56,11 +70,19 @@ export class Figures {
     this.noms = new Map(); this.titres = new Map(); this.frustum = new THREE.Frustum(); this.mx = new THREE.Matrix4(); this.sph = new THREE.Sphere();
   }
   #vu(x, y, z, R) { this.sph.center.set(x, y, z); this.sph.radius = R; return this.frustum.intersectsSphere(this.sph); }
+  /* vu de loin, un corps six fois plus léger prend le relais : même squelette, mêmes couleurs */
+  #alleger(f, i) {
+    const M = this.loin?.[i]; if (!M) return; const pres = {}; f.o.traverse(m => { if (m.isSkinnedMesh && ["Peau_PBR", "Poils", "Oeil"].includes(m.material.name)) pres[m.material.name] = m; }); if (!pres.Peau_PBR) return;
+    f.pres = Object.values(pres); f.leger = []; const L = []; M.scene.traverse(l => { if (l.isSkinnedMesh) L.push(l); });
+    for (const l of L) { const n = pres[l.material.name]; if (!n) continue; let mat = n.material; if (l.material.name === "Peau_PBR") { mat = new THREE.MeshStandardMaterial({ map: n.material.map, roughness: .62 }); mat.color = n.material.color; }
+      const os = l.skeleton.bones.map(b => f.o.getObjectByName(b.name)); if (os.some(b => !b)) { f.leger = []; f.pres = null; return; }
+      const m = new THREE.SkinnedMesh(l.geometry, mat); m.bind(new THREE.Skeleton(os, l.skeleton.boneInverses), l.bindMatrix); m.castShadow = l.material.name !== "Oeil"; m.receiveShadow = true; m.frustumCulled = false; m.visible = false; n.parent.add(m); f.leger.push(m); }
+  }
   #creer(p) {
     const i = p.sexe === "homme" ? 0 : p.sexe === "femme" ? 1 : 2, o = clone(this.M[i].scene);
     o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; if (m.name === "Cape") m.visible = false; } });
     const mix = new THREE.AnimationMixer(o), act = {}; this.M[i].animations.forEach(a => act[a.name] = mix.clipAction(a));
-    const f = { o, mix, act, courant: null, sexe: p.sexe, os: o.getObjectByName("chest"), ventres: [] }; incarner(f, p.genes);
+    const f = { o, mix, act, courant: null, sexe: p.sexe, os: o.getObjectByName("chest"), ventres: [] }; incarner(f, p.genes); this.#alleger(f, i);
     o.traverse(m => { const i = m.morphTargetDictionary?.Grossesse; if (i !== undefined) f.ventres.push([m.morphTargetInfluences, i]); }); f.poils = []; o.traverse(m => { const u = m.isMesh && m.material.userData?.u; if (u) f.poils.push(u); }); o.position.set(p.x, this.carte.hauteur(p.x, p.z), p.z); o.rotation.y = p.cap; this.scene.add(o); return f;
   }
   /* le nouveau-né dans son écharpe (modelé dans Blender sur la femme au repos), accroché au torse de sa mère */
@@ -75,6 +97,7 @@ export class Figures {
   #jouer(f, n) { if (!f.act[n]) n = "Attente"; if (f.courant === n) return f.act[n]; const a = f.act[n]; a.reset().play(); if (f.courant) a.crossFadeFrom(f.act[f.courant], .35, false); else a.time = Math.random() * a.getClip().duration; f.courant = n; return a; }
   /* le visage vit : on cligne, on dort les yeux fermés, on parle, on mâche, on tourne la tête vers celui qui parle */
   #visage(f, p, d, dt) {
+    if (f.pres) { const s = this.seuil ?? 24, l = d > (f.auLoin ? s - 3 : s); if (l !== f.auLoin) { f.auLoin = l; for (const m of f.pres) m.visible = !l; for (const m of f.leger) m.visible = l; } }
     if (!f.visage) { f.visage = []; f.o.traverse(m => { const D = m.morphTargetDictionary; if (D?.Paupieres !== undefined) f.visage.push([m.morphTargetInfluences, D.Paupieres, D.Parole]); }); f.tete = f.o.getObjectByName("head"); f.clin = Math.random() * 4; f.regard = 0; f.levre = 0; }
     if (d > 45) return;
     const dort = p.anim === "Dormir"; f.clin -= dt; if (f.clin < -.17) f.clin = Math.random() < .15 ? .12 : 1.6 + Math.random() * 4.5;
@@ -142,7 +165,7 @@ export class Figures {
     for (let i = 0; i < 11; i++) { const m = new THREE.Mesh(pierre, roc); const a = i / 11 * 6.283; m.position.set(Math.cos(a) * .55, .05, Math.sin(a) * .55); m.rotation.set(r() * 3, r() * 3, 0); m.scale.setScalar(.8 + r() * .5); foyer.add(m); }
     const buche = this.gb ??= new THREE.CylinderGeometry(.055, .07, .8, 6), brun = this.brun ??= new THREE.MeshLambertMaterial({ color: 0x3d2a1a });
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(buche, brun); m.rotation.set(0, i * .8, 1.35); m.position.y = .12; foyer.add(m); }
-    const flammes = new THREE.Group(); for (const [col, h, R] of [[0xff5a14, .85, .26], [0xffa022, .62, .18], [0xffe27a, .36, .1]]) { const m = new THREE.Mesh(new THREE.ConeGeometry(R, h, 7, 1, true).translate(0, h / 2, 0), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); flammes.add(m); }
+    const flammes = new THREE.Group(); flammes.add(new THREE.Mesh(this.geoFeu ??= new THREE.PlaneGeometry(1.25, 1.55, 1, 1).translate(0, .70, 0), flamme(c.id)));
     flammes.position.y = .08; foyer.add(flammes);
     const lueur = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.rond, color: 0xff7a22, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); lueur.position.y = .45; foyer.add(lueur);
     const fumee = Array.from({ length: 16 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.rond, color: 0xd9d4cc, transparent: true, depthWrite: false })); foyer.add(s); return s; });
@@ -213,11 +236,12 @@ export class Figures {
       if (!v.pose) { v.pose = true; for (const m of [...v.vivres, ...v.tas]) { m.position.x += c.x; m.position.z += c.z; m.position.y += h; } }
       v.huttes.forEach((H, i) => H.visible = i < c.abris.length && !c.abris[i]?.grotte != null && c.abris[i]?.grotte == null);
       c.abris.forEach((a, i) => { if (a.grotte != null) return; let H = v.huttes[i]; if (!H) { H = v.huttes[i] = this.#hutte(a, c.id * 17 + i); H.rotation.y = Math.atan2(c.x - a.x, c.z - a.z); v.g.add(H); }
-        const n = H.userData.perches.length; H.userData.perches.forEach((m, k) => m.visible = k < a.f / .75 * n); H.userData.toit.visible = a.f > .78; H.userData.toit.scale.setScalar(a.f >= 1 ? 1 : .985);
+        const n = H.userData.perches.length; const U = H.userData; if (a.f >= 1 && !U.fondu) { U.perches.forEach(m => m.visible = true); const reste = H.children.filter(m => m !== U.toit && m !== U.dedans), F = fondre(reste, H); if (F) { U.fondu = F; U.reste = reste; H.add(F); const D = fondre(U.dedans.children.slice(), U.dedans); if (D) { for (const m of U.dedans.children.slice()) U.dedans.remove(m); U.dedans.add(D); } } }
+        if (U.fondu) { const fini = a.f >= 1; if (U.fini !== fini) { U.fini = fini; U.fondu.visible = fini; U.reste.forEach(m => m.visible = !fini); } } if (!U.fini) U.perches.forEach((m, k) => m.visible = k < a.f / .75 * n); H.userData.toit.visible = a.f > .78; H.userData.toit.scale.setScalar(a.f >= 1 ? 1 : .985);
         const dc = Math.hypot(cam.position.x - a.x, cam.position.y - H.position.y - 1, cam.position.z - a.z), op = Math.min(1, Math.max(.1, (dc - 5) / 7)), T = H.userData.toit;
         H.userData.dedans.visible = a.f >= 1 && dc < 24; T.material.transparent = op < .99; T.material.opacity = op; T.material.depthWrite = op > .6; T.castShadow = op > .6; });
       v.flammes.visible = !!c.feu; v.lueur.visible = !!c.feu;
-      v.flammes.children.forEach((m, i) => { m.scale.set(1 + Math.sin(this.t * 13 + i) * .12, 1 + Math.sin(this.t * 9 + i * 2) * .22 + Math.sin(this.t * 23 + i) * .1, 1 + Math.cos(this.t * 11 + i) * .12); m.rotation.y = this.t * (i + 1) * 1.3; });
+      { const m = v.flammes.children[0]; m.rotation.y = Math.atan2(cam.position.x - c.x, cam.position.z - c.z); m.material.uniforms.t.value = this.t + c.id * 7.3; m.material.uniforms.f.value = P.m.vent; }
       v.lueur.scale.setScalar((nuit ? 3.6 : 1.5) + Math.sin(this.t * 17) * .15); v.lueur.material.opacity = nuit ? .55 : .25;
       // la fumée monte haut : c'est elle qui trahit, de loin, les nouveaux camps
       v.fumee.forEach((s, i) => { const k = (this.t * .055 + i / v.fumee.length) % 1; s.visible = !!c.feu; s.position.set(Math.sin(k * 5 + i) * k * .9 + k * k * 5, .8 + k * 15, Math.cos(k * 4 + i * 2) * k * .8); s.scale.setScalar(.35 + k * 3.4); s.material.opacity = Math.min(k * 9, 1) * (1 - k) * (nuit ? .16 : .42); });
@@ -234,7 +258,8 @@ export class Betes {
     peuple.hardes.forEach((h, hi) => { for (let i = 0; i < h.max; i++) this.liste.push({ hi, i, e: h.e, x: h.x + (r() - .5) * 14, z: h.z + (r() - .5) * 14, cap: r() * 6.3, but: null, t: r() * 20, ech: .85 + r() * .25, fuite: 0 }); });
     this.dessines = 0; this.corps = {};
   }
-  #modele(b) { const M = this.M[b.e], o = clone(M.scene); o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } }); return { o, M }; }
+  #modele(b) { const M = this.M[b.e === "cerf" && (b.i ?? 0) % 3 ? "biche" : b.e], o = clone(M.scene), ton = .84 + (((b.i ?? 1) * 7 + (b.hi ?? 0) * 3) % 10) * .034;      // un mâle pour deux biches
+    o.traverse(m => { if (!m.isMesh) return; m.castShadow = true; m.frustumCulled = false; if (m.material.name === "Pelage") { m.material = m.material.clone(); m.material.color.setScalar(ton); } }); return { o, M }; }
   voir(frustum, cam, dt, vitesse) {
     this.dessines = 0; const s = this.s ??= new THREE.Sphere(new THREE.Vector3(), 2), C = this.carte, P = this.P, actives = new Map();
     for (const H of P.chasses) actives.set(H.k.k, H);
@@ -246,13 +271,13 @@ export class Betes {
         if (dm < 13 && H.fait) { b.fuite = 14; const a = Math.atan2(b.x - q0.x, b.z - q0.z) + (b.i - 2) * .25; b.but = { x: h.x + Math.sin(a) * 60 + (b.i - 2) * 4, z: h.z + Math.cos(a) * 60 }; } }
       if (b.fuite > 0) { b.fuite -= pas; if (b.fuite <= 0) { b.but = null; b.t = 2; } }
       if (b.t < 0 && b.fuite <= 0) { if (b.but) { b.but = null; b.t = 8 + this.r() * 25; } else { const x = h.x + (this.r() - .5) * 22, z = h.z + (this.r() - .5) * 22; if (C.hauteur(x, z) > .3) b.but = { x, z }; b.t = 15; } }
-      if (b.but) { const d = Math.hypot(b.but.x - b.x, b.but.z - b.z), v = b.fuite > 0 ? 5.5 : .8; if (d < .3) b.t = 0; else { b.x += (b.but.x - b.x) / d * Math.min(v * pas, d); b.z += (b.but.z - b.z) / d * Math.min(v * pas, d); b.cap = Math.atan2(b.but.x - b.x, b.but.z - b.z); } }
+      if (b.but) { const d = Math.hypot(b.but.x - b.x, b.but.z - b.z), v = b.fuite > 0 ? 5.5 : .8; if (d < .3) b.t = 0; else { b.x += (b.but.x - b.x) / d * Math.min(v * pas, d); b.z += (b.but.z - b.z) / d * Math.min(v * pas, d); { const c = Math.atan2(b.but.x - b.x, b.but.z - b.z), e = ((c - b.cap + 9.42) % 6.283) - 3.1416; b.cap += e * Math.min(1, pas * 5); } } }
       s.center.set(b.x, C.hauteur(b.x, b.z) + .8, b.z); const vu = frustum.intersectsSphere(s) && s.center.distanceTo(cam.position) < 170;
       if (vu && !b.o) { const { o, M } = this.#modele(b); b.o = o; b.mix = new THREE.AnimationMixer(o); b.act = {}; M.animations.forEach(a => b.act[a.name] = b.mix.clipAction(a)); o.scale.setScalar(b.ech); this.scene.add(o); }
       if (!b.o) continue; b.o.visible = vu; if (!vu) continue; this.dessines++;
       const n = b.fuite > 0 && b.act.Fuite ? "Fuite" : b.but ? (b.act.Marche ? "Marche" : "Attente") : (b.act.Broute && Math.floor(b.t / 6) % 3 ? "Broute" : "Attente");
       if (b.courant !== n && b.act[n]) { b.act[n].reset().play(); if (b.courant) b.act[n].crossFadeFrom(b.act[b.courant], .4, false); b.courant = n; }
-      b.o.position.set(b.x, C.hauteur(b.x, b.z), b.z); b.o.rotation.y = b.cap; b.mix.timeScale = Math.min(vitesse, 3) * (b.fuite > 0 ? 1.4 : 1); b.mix.update(dt);
+      b.o.position.set(b.x, C.hauteur(b.x, b.z), b.z); b.o.rotation.y = b.cap; b.mix.timeScale = Math.min(vitesse, 3) * (b.fuite > 0 ? 1.15 : 1); b.mix.update(dt);
     }
     // la bête abattue, couchée sur le flanc, le temps qu'on la dépèce
     const tue = P.chasses.find(H => H.tue)?.tue;

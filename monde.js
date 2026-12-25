@@ -50,9 +50,9 @@ Object.assign(ctl, { enableDamping: true, dampingFactor: .12, minDistance: 4, ma
 
 async function charger() {
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
-  const noms = ["homme_jeu", "femme_jeu", "enfant_jeu", "cerf", "cheval", "nouveaune"];
-  const [decors, ancres, h, f, e, cerf, cheval, nn, , ...fa] = await Promise.all([L.loadAsync("decors.wasm"), fetch("ancres.json").then(r => r.json()), ...noms.map(n => L.loadAsync(n + ".wasm")), espace.pret, ...ESPECES.map(n => L.loadAsync("f_" + n + ".wasm"))]);
-  assets = { decors, ancres, modeles: [h, f, e], nn, betes: { cerf, cheval }, faune: Object.fromEntries(ESPECES.map((n, i) => [n, fa[i]])), loader: L };
+  const noms = ["homme_jeu", "femme_jeu", "enfant_jeu", "cerf", "cheval", "nouveaune", "biche", "homme_loin", "femme_loin", "enfant_loin"];
+  const [decors, ancres, h, f, e, cerf, cheval, nn, biche, lh_, lf_, le_, , ...fa] = await Promise.all([L.loadAsync("decors.wasm"), fetch("ancres.json").then(r => r.json()), ...noms.map(n => L.loadAsync(n + ".wasm")), espace.pret, ...ESPECES.map(n => L.loadAsync("f_" + n + ".wasm"))]);
+  assets = { decors, ancres, modeles: [h, f, e], loin: [lh_, lf_, le_], nn, betes: { cerf, cheval, biche }, faune: Object.fromEntries(ESPECES.map((n, i) => [n, fa[i]])), loader: L };
   for (const id of ORDRE) {
     const cfg = MONDES[id], carte = cfg.carte(cfg.graine), memoire = await ouvrir(cfg);
     let peuple = null; if (memoire.etat) try { peuple = new Peuple(carte, cfg.graine, faireTraits(cfg.graine), memoire.etat, opts(cfg)); } catch (e) { console.warn("sauvegarde illisible", id, e); }
@@ -75,6 +75,7 @@ async function monter(id) {
   paysage.degages = (carte.camps2 ?? [carte.camp]).map(c => ({ x: c.x, z: c.z, R: 11 })).concat(carte.grottes()[0]?.galerie ? carte.grottes().flatMap(g => [{ x: g.ex, z: g.ez, R: 7 }, ...g.galerie.slice(1, 5).map(p => ({ x: p.x, z: p.z, R: 4.5 })), { x: g.chambre.x, z: g.chambre.z, R: g.chambre.R + 3.5 }, ...g.galerie.slice(5, 7).map(p => ({ x: p.x, z: p.z, R: p.w + 3 }))]) : []); if (mobile) paysage.finesse = .75;
   fixerEre(W.cfg.dur ? W.cfg.an0 : null);
   Object.assign(W, { paysage, figures: new Figures(scene, carte, peuple, assets.modeles, assets.nn), betes: new Betes(scene, carte, assets.betes, peuple), faune: peuple.dur ? new Faune(scene, carte, assets.faune, peuple) : null, vie: peuple.dur ? new Vie(scene, carte, peuple) : null, fond: dessinerFond(carte), campsVus: 1 });
+  W.figures.loin = assets.loin; W.figures.seuil = mobile ? 15 : 24;
   W.grottes = new Grottes(scene, carte); W.ciel = new Ciel(scene, mobile); paysage.saison = ["printemps", "ete", "automne", "hiver"][peuple.m.saison]; saisonVue = peuple.m.saison;
   try { localStorage.setItem("monde.dernier", id); } catch { /* sans importance */ }
   raconter(W); majMondes();
@@ -304,6 +305,7 @@ function vivre(dt, vite = 1) {
   paysage.sol.emissive.setRGB(C.m.neige * .3 * (.3 + jourLum * .7), C.m.neige * .31 * (.3 + jourLum * .7), C.m.neige * .34 * (.3 + jourLum * .7)); paysage.sol.color.setScalar(1 - C.m.pluie * .3);
   if (etat === "region") piloter(dt);
   const loin = cam.position.distanceTo(ctl.target), epais = Math.max(C.m.brume * .85, C.m.pluie * .7, C.m.neige * .6, C.m.tempete * .4); scene.fog.near = (150 + loin * .8) * (1 - epais * .92); scene.fog.far = Math.max(60, (560 + loin * .6) * (1 - epais * .8));
+  paysage.foules = P.camps.filter(c => c.gens.length && !c.voyage).map(c => ({ x: c.x, z: c.z, R: 8 })).concat(paysage.degages ?? []).filter(q => Math.hypot(q.x - cam.position.x, q.z - cam.position.z) < 90);
   paysage.voir(cam, ctl.target, dt, etat === "region" ? 7 : 22);
   frustum.setFromProjectionMatrix(mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   figures.voir(cam, dt, vitesse, nuit, choisi); betes.voir(frustum, cam, dt, Math.min(vitesse, 8)); monde.faune?.voir(frustum, cam, dt, Math.min(vitesse, 8)); try { monde.vie?.voir(cam, dt); } catch (e) { monde.vie = null; console.warn("vie", e); } try { sons.voir(dt, { cam, monde, mt: C.m, heure: lh }); } catch (e) { sons.muet = true; console.warn("son coupé", e); }
